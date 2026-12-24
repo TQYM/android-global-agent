@@ -1,19 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- 适老化输入框：粗边框，聚焦时变蓝加粗 -->
+<!-- ColorOS 17 软填色输入框（16dp 圆角，聚焦显示 2dp COUI 主题蓝焦点环） -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:state_focused="true">
         <shape android:shape="rectangle">
-            <solid android:color="@color/elder_card"/>
-            <corners android:radius="14dp"/>
-            <stroke android:width="3dp" android:color="@color/elder_primary"/>
+            <solid android:color="@color/elder_card_inner"/>
+            <corners android:radius="16dp"/>
+            <stroke android:width="2.5dp" android:color="@color/elder_primary"/>
         </shape>
     </item>
     <item>
         <shape android:shape="rectangle">
-            <solid android:color="@color/elder_card"/>
-            <corners android:radius="14dp"/>
-            <stroke android:width="2dp" android:color="@color/elder_border"/>
+            <solid android:color="@color/elder_card_inner"/>
+            <corners android:radius="16dp"/>
+            <stroke android:width="1dp" android:color="@color/elder_divider"/>
         </shape>
     </item>
 </selector>

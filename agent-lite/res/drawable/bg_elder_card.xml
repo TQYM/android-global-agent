@@ -1,8 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- 适老化卡片：白底 + 可见边框（浅底上靠边框分组，不靠阴影） -->
+<!-- ColorOS 17 无边框纯白卡片（24dp 圆角，配合 #F0F1F2 画布自然分层） -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
     <solid android:color="@color/elder_card"/>
-    <corners android:radius="18dp"/>
-    <stroke android:width="2dp" android:color="@color/elder_divider"/>
+    <corners android:radius="24dp"/>
 </shape>

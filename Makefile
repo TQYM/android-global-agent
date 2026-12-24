@@ -152,6 +152,12 @@ jvm:
 	@JAVA_RELEASE=$(JAVA_RELEASE) python3 tests/account_sync_regression.py
 	@echo "== 桌面 JVM：单一动作执行与明确失败 =="
 	@JAVA_RELEASE=$(JAVA_RELEASE) python3 tests/action_execution_regression.py
+	@echo "== 桌面 JVM：ColorOS 17 COUI 规范（几何 / 物理 / WCAG 对比度）=="
+	@mkdir -p "$(TMP)/coui"
+	@javac --release $(JAVA_RELEASE) -encoding UTF-8 -d "$(TMP)/coui" \
+		tests/CouiSpecsTest.java \
+		"$(CLIENT_SRC)/coui/CouiSpecs.java"
+	@java -cp "$(TMP)/coui" CouiSpecsTest
 	@echo "== 桌面 JVM：T04a done 证据分级（抽取 judgeDone 真值表 + 终态守卫）=="
 	@JAVA_RELEASE=$(JAVA_RELEASE) python3 tests/done_evidence_guard.py
 

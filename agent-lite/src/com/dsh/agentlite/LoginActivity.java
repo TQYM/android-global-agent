@@ -4,6 +4,7 @@ package com.dsh.agentlite;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
 import android.widget.Button;
@@ -11,6 +12,8 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
+
+import com.dsh.agentlite.coui.CouiThemeEngine;
 
 /**
  * 账号登录 / 注册页。
@@ -34,18 +37,38 @@ public class LoginActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        // 手机：适老化浅色大字版布局与主题；手表：改版前的原布局（两套布局 id 完全一致）
+        // 手机：ColorOS 17 COUI × 适老化大字布局与主题；手表：改版前的原布局（两套布局 id 完全一致）
         boolean watch = UiForm.isWatch(this);
+        if (!watch && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            getWindow().setDecorFitsSystemWindows(false);
+        }
         ElderUi.applyTheme(this);
         setContentView(watch ? R.layout.activity_login_watch : R.layout.activity_login);
         prefs = new Prefs(this);
 
-        // 圆形表盘：内容收进内接方形（手机保持 16dp 边距不变）
+        // 圆形表盘：内容收进内接方形（手机保持 16dp 边距并适配状态栏/键盘 insets）
         if (UiForm.isWatch(this)) {
             int edge = UiForm.watchEdgePx(this);
             LinearLayout content = findViewById(R.id.loginContent);
             if (content != null) {
                 content.setPadding(edge, content.getPaddingTop(), edge, content.getPaddingBottom());
+            }
+        } else {
+            View root = findViewById(R.id.rootLogin);
+            if (root != null) {
+                root.setOnApplyWindowInsetsListener((v, insets) -> {
+                    int top = insets.getSystemWindowInsetTop();
+                    int bottom = insets.getSystemWindowInsetBottom();
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        int ime = insets.getInsets(android.view.WindowInsets.Type.ime()).bottom;
+                        int nav = insets.getInsets(android.view.WindowInsets.Type.navigationBars()).bottom;
+                        bottom = Math.max(bottom, Math.max(ime, nav));
+                    }
+                    v.setPadding(0, top, 0, bottom);
+                    return insets.consumeSystemWindowInsets();
+                });
+                CouiThemeEngine.applyTree(root, this,
+                        CouiThemeEngine.isDark(this), CouiThemeEngine.palette(this));
             }
         }
 
@@ -112,14 +135,15 @@ public class LoginActivity extends Activity {
         }
     }
 
-    /** 消息区：error=true 用警示色（颜色取色板内已有的语义色）。 */
+    /** 消息区：error=true 用警示色（COUI 浅/深色自适应语义底块）。 */
     private void msg(String text, boolean error) {
         tvMsg.setVisibility(View.VISIBLE);
         tvMsg.setText(text);
         if (ElderUi.enabled(this)) {
-            // 浅色底上原先的浅红/浅绿字对比度不足，改用适老化语义色并加底色块
-            tvMsg.setTextColor(getColor(error ? R.color.elder_err_text : R.color.elder_ok_text));
-            tvMsg.setBackgroundResource(error ? R.drawable.bg_elder_err : R.drawable.bg_elder_ok);
+            boolean dark = CouiThemeEngine.isDark(this);
+            tvMsg.setTextColor(error ? CouiThemeEngine.errText(dark) : CouiThemeEngine.okText(dark));
+            CouiThemeEngine.styleStatusPill(tvMsg, this, dark,
+                    error ? CouiThemeEngine.errBg(dark) : CouiThemeEngine.okBg(dark), 0, 0f);
             int pad = getResources().getDimensionPixelSize(R.dimen.elder_gap_s);
             tvMsg.setPadding(pad, pad, pad, pad);
         } else {

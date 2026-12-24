@@ -2744,3 +2744,12 @@ adb shell "rm /sdcard/Android/data/com.dsh.agentlite/files/project_progress.txt"
 - 19:44 还原用户态：端点回 https://api.deepseek.com/v1、密钥清空、额度来源切回账号额度、无障碍切回 hello.litiaotiao.app、`adb reverse --remove-all`（源:本轮操作）
 - 19:44 遗留：手机切 WiFi 后无线调试换到 192.168.5.3:44621（mDNS 自适应）；未登录时每次冷启动都先落登录页，老人要多点一次「返回」，建议改为仅首启进登录页（源:本轮操作）
 - 19:45 终态: done（主链路与凭据路由真机通过；发现的 2 个 UX 项已记录，未改代码）
+
+### 2026-12-24 22:55 +08 · 项目:agent-lite +repo · 会话:87069a11 · 接入计然 ColorOS 17 COUI 前端优化
+- 22:34 读工作日志尾与门禁守卫恢复上下文，解析计然 Google Drive 交接包（`coui_apk_deep_analysis.md` + `jiran-monitor-6c59c43d.zip` `com.itos.coui` 源码），切出特性分支 `feat/agent-lite-coui-17-ui`（源:文件:PROJECT_OVERVIEW.zh-CN.md:2719-2747；命令:git checkout -b）
+- 22:46 新增零依赖纯 Java COUI 17 设计引擎 `agent-lite/src/com/dsh/agentlite/coui/`（`CouiSpecs` / `CouiSquircleDrawable` G2 超椭圆 / `CouiPressFeedback` 面积自适应按压弹簧 / `CouiIndicatorDrawable` 无底框双色渐变图标 / `CouiSwitchStyler` 胶囊开关 / `CouiThemeEngine` 浅色与 OLED 纯黑深色 + 8 套 WCAG AA 精选配色）及 `Prefs` 持久化键（源:文件:agent-lite/src/com/dsh/agentlite/coui/CouiSpecs.java）
+- 22:47 升级 `res/values/elder.xml`、`styles.xml`、6 个 `res/anim/coui_dialog_*.xml` 弹窗与底抽屉动画曲线及 13 个无边框/胶囊 Drawable，全部 16 组色对满足 WCAG 2.1 AA/AAA（源:文件:agent-lite/res/values/elder.xml）
+- 22:55 重构手机端 5 页布局与 Activity（主页/设置/登录/充值/语音召唤底抽屉）、`ElderUi` COUI 36dp 超椭圆弹窗与 `OverlayController` 手机端介入卡片，设置页新增浅色/深色/跟随系统分段栏与 8 套四色叠点超椭圆配色选择器；手表形态零改动、悬浮层触摸标志与代际守卫不变（源:文件:agent-lite/res/layout/activity_main.xml；文件:agent-lite/src/com/dsh/agentlite/SettingsActivity.java）
+- 22:57 新增 `tests/CouiSpecsTest.java` 接入 `Makefile` `jvm` 目标，补齐 `docs/COUI_17_FRONTEND_OPTIMIZATION.zh-CN.md` 与 `agent-lite/README.md`，同步 `agent-unified/client` 镜像；Android SDK 35/36 实测构建 `agent-lite.apk`（324,619 字节）并通过 `apk_readability.py`（0 硬违规）与全量 `make check`（源:命令:make check；python3 tests/apk_readability.py）
+- 22:58 终态: done（纯 Java 零依赖 ColorOS 17 COUI 手机端前端优化完成并通过全部免设备门禁与 APK 编译体检；无真机连接，深浅色实机视觉待真机复核）
+

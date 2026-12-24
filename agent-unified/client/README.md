@@ -31,10 +31,13 @@
 
 ## 界面
 
-**手机形态为适老化界面**（面向老年人与不便使用手机的人，详见
-[docs/ELDER_UI_REDESIGN.zh-CN.md](../docs/ELDER_UI_REDESIGN.zh-CN.md)）：浅色高对比、正文 20sp 起、
-按钮 ≥ 64dp；主页自上而下 = 状态卡 →「我要说话」→ 打字 / 例句 →「开始 / 停止」→ 大字提示；
-技术配置收进设置页「高级设置」。手表形态保持原深色紧凑界面。门禁：`tests/elder_ui_guard.py`。
+**手机形态为 ColorOS 17 (COUI 17) × 适老化融合界面**（面向老年人与不便使用手机的人，详见
+[docs/ELDER_UI_REDESIGN.zh-CN.md](../docs/ELDER_UI_REDESIGN.zh-CN.md) 与
+[docs/COUI_17_FRONTEND_OPTIMIZATION.zh-CN.md](../docs/COUI_17_FRONTEND_OPTIMIZATION.zh-CN.md)）：
+纯 Java 零依赖实现 COUI 17 G2 超椭圆卡片（`24dp`）、胶囊按钮与开关、无底框双色指示图标、面积自适应按压弹簧及弹窗曲线动画；
+默认浅色高对比（`#F0F1F2` 画布 + `#FFFFFF` 无边框白卡），设置页支持切换**浅色 / OLED 纯黑深色 / 跟随系统**与 **8 套 WCAG AA 精选主题色**；
+正文 20sp 起、按钮 ≥ 64dp；主页自上而下 = 状态卡 →「我要说话」→ 打字 / 2×2 快捷瓷砖 →「开始 / 停止」→ 分组功能卡；
+技术配置收进设置页「高级设置」。手表形态保持原深色紧凑界面。门禁：`tests/elder_ui_guard.py`、`tests/CouiSpecsTest.java`。
 
 任务输入 + 语音输入（识别后自动运行）+ 运行/停止；屏幕回显带点击标记；
 **动作调试台**：感知/截图/点中心/返回/主页/最近/通知栏/WiFi面板/音量+/输中文

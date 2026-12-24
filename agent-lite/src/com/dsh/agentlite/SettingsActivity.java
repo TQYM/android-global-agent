@@ -4,21 +4,28 @@ package com.dsh.agentlite;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.os.Build;
 import android.os.Bundle;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.Switch;
 import android.widget.TextView;
-
 import android.widget.Toast;
 
+import com.dsh.agentlite.coui.CouiIndicatorDrawable;
+import com.dsh.agentlite.coui.CouiSpecs;
+import com.dsh.agentlite.coui.CouiThemeEngine;
+
 /**
- * 二级设置页（手机形态）。
+ * 二级设置页（手机形态 · ColorOS 17 COUI × 适老化版）。
  *
  * 原主页配置面板（etBase / etKey / etModel / etAsr / etPlanner / etMaxSteps / swVision
  * 与保存按钮）整体搬到这里，Prefs 读写逻辑与原来完全一致；
- * 另外承载账号额度、兑换码、同账号设备列表、同步状态与保活入口。
+ * 另外承载账号额度、兑换码、同账号设备列表、同步状态、保活入口与 ColorOS 17 外观配色。
  *
  * 手表形态不经过本页：手表主页的「设置」直接进 WatchSettingsActivity（自带配置项），
  * 本页只在手机路径被打开，因此搬移不会影响手表。
@@ -35,6 +42,8 @@ public class SettingsActivity extends Activity {
     private TextView tvSingleModelHint;
     private TextView tvSyncHint;
     private TextView tvTokens, tvDisplay, tvKeepAlive, tvAccount, tvQuota, tvDevices, tvSyncStatus;
+    private Button btnModeLight, btnModeDark, btnModeSystem;
+    private LinearLayout couiPaletteContainer;
 
     /** 坐标校准结果（本页生命周期内保留，随形态卡一起展示）。 */
     private String lastCalib = "";
@@ -44,7 +53,12 @@ public class SettingsActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        ElderUi.applyTheme(this);   // 手机：浅色大字主题（须在 setContentView 之前）
+        if (ElderUi.enabled(this)) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                getWindow().setDecorFitsSystemWindows(false);
+            }
+        }
+        ElderUi.applyTheme(this);   // 手机：COUI 17 浅色/OLED 深色大字主题（须在 setContentView 之前）
         setContentView(R.layout.activity_settings);
         prefs = new Prefs(this);
 
@@ -54,11 +68,30 @@ public class SettingsActivity extends Activity {
             if (content != null) {
                 content.setPadding(edge, content.getPaddingTop(), edge, content.getPaddingBottom());
             }
+        } else {
+            View root = findViewById(R.id.rootSettings);
+            if (root != null) {
+                root.setOnApplyWindowInsetsListener((v, insets) -> {
+                    int top = insets.getSystemWindowInsetTop();
+                    int bottom = insets.getSystemWindowInsetBottom();
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        int ime = insets.getInsets(android.view.WindowInsets.Type.ime()).bottom;
+                        int nav = insets.getInsets(android.view.WindowInsets.Type.navigationBars()).bottom;
+                        bottom = Math.max(bottom, Math.max(ime, nav));
+                    }
+                    v.setPadding(0, top, 0, bottom);
+                    return insets.consumeSystemWindowInsets();
+                });
+            }
         }
 
         bind();
         loadCfg();
         wire();
+        if (ElderUi.enabled(this)) {
+            applyCouiTheme();
+            wireCouiAppearance();
+        }
         // 还没有可用的使用方式（未登录也没填自己的配置）时，直接展开高级设置——
         // 从主页「打开设置」过来的人正是要填这些，别让他再找一次开关
         setAdvancedVisible(!prefs.credentialRoute(prefs.model()).isUsable());
@@ -72,6 +105,121 @@ public class SettingsActivity extends Activity {
         group.setVisibility(show ? android.view.View.VISIBLE : android.view.View.GONE);
         toggle.setText(show ? "高级设置（点这里收起）\n一般不用改，可以请家人帮忙"
                 : "高级设置（点开）\n一般不用改，可以请家人帮忙");
+        if (ElderUi.enabled(this)) {
+            boolean dark = CouiThemeEngine.isDark(this);
+            toggle.setCompoundDrawableTintList(null);
+            toggle.setCompoundDrawablesRelative(
+                    CouiIndicatorDrawable.icon(this, CouiIndicatorDrawable.Glyph.ADVANCED_CARDS, dark, 28),
+                    null,
+                    CouiIndicatorDrawable.icon(this, show
+                            ? CouiIndicatorDrawable.Glyph.CHEVRON_UP
+                            : CouiIndicatorDrawable.Glyph.CHEVRON_DOWN, dark, 22),
+                    null);
+        }
+    }
+
+    private void applyCouiTheme() {
+        boolean dark = CouiThemeEngine.isDark(this);
+        CouiSpecs.PaletteSpec palette = CouiThemeEngine.palette(this);
+        CouiThemeEngine.applyTree(findViewById(R.id.rootSettings), this, dark, palette);
+
+        setHeaderIcon(R.id.tvAccountCardHead, CouiIndicatorDrawable.Glyph.ACCOUNT_WALLET, dark);
+        setHeaderIcon(R.id.tvKeepAliveHead, CouiIndicatorDrawable.Glyph.KEEPALIVE_SHIELD, dark);
+        setHeaderIcon(R.id.tvCouiAppearanceHead, CouiIndicatorDrawable.Glyph.COLOR_PALETTE, dark);
+        setHeaderIcon(R.id.tvTokenHead, CouiIndicatorDrawable.Glyph.TOKEN_BARS, dark);
+        setHeaderIcon(R.id.tvDisplayHead, CouiIndicatorDrawable.Glyph.DISPLAY_SUN, dark);
+        setHeaderIcon(R.id.tvSyncHead, CouiIndicatorDrawable.Glyph.SYNC_ORBIT, dark);
+
+        Button btnAdv = findViewById(R.id.btnAdvanced);
+        if (btnAdv != null) {
+            CouiThemeEngine.styleGroupRow(btnAdv, this, dark,
+                    CouiIndicatorDrawable.icon(this, CouiIndicatorDrawable.Glyph.ADVANCED_CARDS, dark, 28),
+                    false);
+        }
+        renderCouiAppearance(dark, palette);
+    }
+
+    private void setHeaderIcon(int id, CouiIndicatorDrawable.Glyph glyph, boolean dark) {
+        TextView tv = findViewById(id);
+        if (tv == null) return;
+        tv.setCompoundDrawableTintList(null);
+        tv.setCompoundDrawablesRelative(CouiIndicatorDrawable.icon(this, glyph, dark, 28), null, null, null);
+    }
+
+    private void wireCouiAppearance() {
+        if (btnModeLight != null) {
+            btnModeLight.setOnClickListener(v -> switchCouiMode(CouiSpecs.MODE_LIGHT));
+        }
+        if (btnModeDark != null) {
+            btnModeDark.setOnClickListener(v -> switchCouiMode(CouiSpecs.MODE_DARK));
+        }
+        if (btnModeSystem != null) {
+            btnModeSystem.setOnClickListener(v -> switchCouiMode(CouiSpecs.MODE_SYSTEM));
+        }
+    }
+
+    private void switchCouiMode(String mode) {
+        if (mode.equals(CouiThemeEngine.themeMode(this))) return;
+        prefs.setCouiThemeMode(mode);
+        recreate();
+    }
+
+    /** 渲染 ColorOS 17 分段外观选择栏 + 8 套「个性化 → 颜色」四色叠点超椭圆配色卡。 */
+    private void renderCouiAppearance(boolean dark, CouiSpecs.PaletteSpec activePalette) {
+        String mode = CouiThemeEngine.themeMode(this);
+        CouiThemeEngine.styleSegmentTrack(findViewById(R.id.segModeTrack), this, dark);
+        CouiThemeEngine.styleSegmentItem(btnModeLight, this, dark, CouiSpecs.MODE_LIGHT.equals(mode));
+        CouiThemeEngine.styleSegmentItem(btnModeDark, this, dark, CouiSpecs.MODE_DARK.equals(mode));
+        CouiThemeEngine.styleSegmentItem(btnModeSystem, this, dark, CouiSpecs.MODE_SYSTEM.equals(mode));
+
+        if (couiPaletteContainer == null) return;
+        couiPaletteContainer.removeAllViews();
+        int gap = Math.round(CouiThemeEngine.dp(this, 10));
+        int minH = Math.round(CouiThemeEngine.dp(this, 82));
+        int padH = Math.round(CouiThemeEngine.dp(this, 10));
+        int padV = Math.round(CouiThemeEngine.dp(this, 12));
+        float textPx = getResources().getDimension(R.dimen.elder_text_small);
+
+        CouiSpecs.PaletteSpec[] all = CouiSpecs.CURATED_PALETTES;
+        for (int i = 0; i < all.length; i += 2) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            if (i > 0) rlp.topMargin = gap;
+            row.setLayoutParams(rlp);
+
+            for (int col = 0; col < 2 && (i + col) < all.length; col++) {
+                final CouiSpecs.PaletteSpec spec = all[i + col];
+                Button card = new Button(this);
+                card.setText(spec.labelZh);
+                card.setAllCaps(false);
+                card.setTextSize(TypedValue.COMPLEX_UNIT_PX, textPx);
+                card.setTypeface(null, android.graphics.Typeface.BOLD);
+                card.setGravity(Gravity.CENTER);
+                card.setMinHeight(minH);
+                card.setMinWidth(0);
+                card.setPadding(padH, padV, padH, padV);
+                card.setCompoundDrawablePadding(Math.round(CouiThemeEngine.dp(this, 6)));
+                card.setStateListAnimator(null);
+
+                boolean selected = spec.id.equals(activePalette.id);
+                CouiThemeEngine.stylePaletteCard(card, this, dark, spec, selected);
+                card.setOnClickListener(v -> {
+                    if (spec.id.equals(prefs.couiPaletteId())) return;
+                    prefs.setCouiPaletteId(spec.id);
+                    applyCouiTheme();
+                    setAdvancedVisible(findViewById(R.id.advancedGroup).getVisibility() == View.VISIBLE);
+                    toast("已切换主题色：" + spec.labelZh);
+                });
+
+                LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                        0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+                if (col == 1) clp.leftMargin = gap;
+                row.addView(card, clp);
+            }
+            couiPaletteContainer.addView(row);
+        }
     }
 
     private void bind() {
@@ -98,6 +246,10 @@ public class SettingsActivity extends Activity {
         tvQuota = findViewById(R.id.tvQuota);
         tvDevices = findViewById(R.id.tvDevices);
         tvSyncStatus = findViewById(R.id.tvSyncStatus);
+        btnModeLight = findViewById(R.id.btnModeLight);
+        btnModeDark = findViewById(R.id.btnModeDark);
+        btnModeSystem = findViewById(R.id.btnModeSystem);
+        couiPaletteContainer = findViewById(R.id.couiPaletteContainer);
     }
 
     @Override

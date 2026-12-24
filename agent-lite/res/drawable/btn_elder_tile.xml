@@ -1,19 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- 适老化功能入口块：白卡片，按下变浅蓝 -->
+<!-- ColorOS 17 分组列表行（透明融入卡片，按下柔和浅灰蒙层，无水波纹） -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:state_pressed="true">
         <shape android:shape="rectangle">
             <solid android:color="@color/elder_primary_soft"/>
-            <corners android:radius="18dp"/>
-            <stroke android:width="3dp" android:color="@color/elder_primary"/>
+            <corners android:radius="16dp"/>
         </shape>
     </item>
     <item>
         <shape android:shape="rectangle">
-            <solid android:color="@color/elder_card"/>
-            <corners android:radius="18dp"/>
-            <stroke android:width="2dp" android:color="@color/elder_divider"/>
+            <solid android:color="@android:color/transparent"/>
+            <corners android:radius="16dp"/>
         </shape>
     </item>
 </selector>

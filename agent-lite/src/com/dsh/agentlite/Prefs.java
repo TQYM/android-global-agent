@@ -468,4 +468,16 @@ public final class Prefs {
     public boolean specClamp()  { return sp.getBoolean("spec_clamp", true); }
     public void setSpecInject(boolean v) { sp.edit().putBoolean("spec_inject", v).apply(); }
     public void setSpecClamp(boolean v)  { sp.edit().putBoolean("spec_clamp", v).apply(); }
+
+    // ---- ColorOS 17 COUI 手机端外观（本地偏好，不入远端同步白名单） ----
+    /** 主题外观模式：light（默认高对比浅色）/ dark（OLED 增强暗色）/ system（跟随系统）。 */
+    public String couiThemeMode() { return sp.getString("coui_theme_mode", "light"); }
+    public void setCouiThemeMode(String mode) {
+        sp.edit().putString("coui_theme_mode", mode == null ? "light" : mode).apply();
+    }
+    /** 精选 ColorOS 17 配色方案 ID（默认 blue 主题蓝）。 */
+    public String couiPaletteId() { return sp.getString("coui_palette_id", "blue"); }
+    public void setCouiPaletteId(String id) {
+        sp.edit().putString("coui_palette_id", id == null ? "blue" : id).apply();
+    }
 }

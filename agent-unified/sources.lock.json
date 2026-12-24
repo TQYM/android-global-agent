@@ -1,12 +1,12 @@
 {
   "note": "由 scripts/sync-sources.sh 生成：记录本次同步的上游来源。",
-  "generated_at": "2026-10-30T08:54:03+00:00",
-  "repo_head": "b545506563a54d50772d573fec7e70af44a93229",
-  "branch": "HEAD",
+  "generated_at": "2026-12-24T14:56:29+00:00",
+  "repo_head": "e4336e6da56c40c779a85b98276c350c4a22bb6d",
+  "branch": "feat/agent-lite-coui-17-ui",
   "upstream": {
     "agent-lite": {
       "path": "agent-lite",
-      "uncommitted_entries": 39
+      "uncommitted_entries": 31
     },
     "agentlite-server": {
       "path": "agentlite-server",
