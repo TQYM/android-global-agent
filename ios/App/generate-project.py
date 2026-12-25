@@ -57,6 +57,16 @@ def uid(*parts):
 # 拿不到证书时 App 会明确拒绝连接，而不是退回不校验（见 ServerConfigProvider）。
 COPY_RESOURCES = ["server.crt"]
 
+# 手写的最小 base Info.plist（相对工程文件所在目录）。它只装「INFOPLIST_KEY_* 白名单
+# 注入不了」的键：自定义键 AgentLiteBaseURL / AgentLiteCertName，以及数组型键
+# BGTaskSchedulerPermittedIdentifiers / UIBackgroundModes。白名单键仍由
+# GENERATE_INFOPLIST_FILE = YES 生成，Xcode 以本文件为种子把生成的键合并上去。
+#
+# 关键：**只给文件引用，不进任何 build phase** —— 进 PBXResourcesBuildPhase 会让
+# plist 被当普通资源复制进包（Xcode 报 "Copy Bundle Resources contains Info.plist"）。
+# 真正让它生效的是 app target 的 INFOPLIST_FILE 构建设置（见 buildSettings）。
+INFO_PLIST = "AgentLiteIOS/Info.plist"
+
 
 def build():
     objs = {}          # uuid -> 文本块
@@ -79,6 +89,12 @@ def build():
         u = uid("file", "res", name)
         file_refs[name] = u
         add(u, f'{u} /* {name} */ = {{isa = PBXFileReference; lastKnownFileType = text; path = {name}; sourceTree = "<group>"; }};')
+
+    # base Info.plist 的文件引用。放在 app_group 里（group 的 path = AgentLiteIOS），
+    # 所以这里的 path 只写文件名。**故意不生成对应的 PBXBuildFile** —— 它的作用由
+    # INFOPLIST_FILE 构建设置承担，进了 Resources phase 反而会被复制成包内冗余资源。
+    plist_ref = uid("file", "app", "Info.plist")
+    add(plist_ref, f'{plist_ref} /* Info.plist */ = {{isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; }};')
 
     app_product = uid("product", "app")
     test_product = uid("product", "test")
@@ -103,6 +119,7 @@ def build():
 		}};''')
 
     app_children = "\n".join(f'\t\t\t\t{file_refs[n]} /* {n} */,' for n in APP_SOURCES)
+    app_children += f"\n\t\t\t\t{plist_ref} /* Info.plist */,"
     test_children = "\n".join(f'\t\t\t\t{file_refs[n]} /* {n} */,' for n in TEST_SOURCES)
 
     add(app_group, f'''{app_group} /* {APP_NAME} */ = {{
@@ -249,6 +266,7 @@ def build():
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "{INFO_PLIST}";
 				INFOPLIST_KEY_CFBundleDisplayName = "AgentLite";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "用于在同账号设备之间直接同步数据，数据不经过服务器。";
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;

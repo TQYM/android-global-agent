@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""原样抽取生产 exec 的 scroll/key/open_api 分支；只替换 Android 动作边界。"""
+"""抽取生产问答与 exec 的 text/scroll/key/open_api 分支，模拟平台回调。"""
 from pathlib import Path
 import importlib.util
 import os
@@ -14,8 +14,10 @@ spec = importlib.util.spec_from_file_location("action_json_fixture", ROOT / "tes
 fixture = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(fixture)
 source = (ROOT / "agent-lite/src/com/dsh/agentlite/AgentEngine.java").read_text()
+ask_types = source[source.index("private static final int ASK_ANSWERED"):source.index("private static final int HISTORY_KEEP")]
+ask_methods = source[source.index("private AskResult askUser("):source.index("    /** 键盘无关的通用注入")]
 parts = []
-for first, end in [('case "scroll": {', 'case "edge_back": {'), ('case "open_api": {', 'case "wifi": {')]:
+for first, end in [('case "text": {', 'case "app": {'), ('case "scroll": {', 'case "edge_back": {'), ('case "open_api": {', 'case "wifi": {')]:
     start = source.index(first, source.index('private String exec('))
     stop = source.index(end, start)
     parts.append(source[start:stop])
@@ -38,7 +40,35 @@ public final class TestsActionExecution {
     static final class Metrics { int widthPixels=400, heightPixels=800; }
     static final class Resources { Metrics getDisplayMetrics(){return new Metrics();} }
     static final class App { Resources getResources(){return new Resources();} }
-    static final class Service {
+    final TaskControl control = new TaskControl();
+    private volatile TaskControl.Reply<String> askReply;
+    interface Listener { void onAsk(String question); }
+    Listener listener;
+    final class OverlayController {
+        boolean hidden;
+        void showAsk(String question) { answerAsk(question); }
+        void hideCard() { hidden = true; }
+    }
+    final OverlayController card = new OverlayController();
+    OverlayController overlay() { return card; }
+''' + ask_types + ask_methods + r'''
+    static final class StoppedException extends Exception {}
+    boolean visionOnly;
+    int stopAt, imeCalls, clipboardCalls;
+    boolean commitViaMergedIme(String text, boolean replace) {
+        imeCalls++;
+        if (stopAt == 2) control.stop();
+        return false;
+    }
+    boolean injectViaClipboard(Service service, JSONObject action, String text) {
+        clipboardCalls++;
+        return true;
+    }
+    final class Service {
+        String setText(String text, boolean append) {
+            if (stopAt == 1) control.stop();
+            return "rejected";
+        }
         int calls; int[] gesture; String global; boolean ok=true;
         boolean swipe(int x1,int y1,int x2,int y2,int ms){calls++;gesture=new int[]{x1,y1,x2,y2,ms};return ok;}
         boolean goHome(){calls++;global="home";return ok;}
@@ -72,6 +102,26 @@ public final class TestsActionExecution {
         throw new AssertionError("expected explicit failure");
     }
     public static void main(String[] ignored) throws Exception {
+        TestsActionExecution ask = new TestsActionExecution();
+        ask.listener = q -> ask.answerAsk("second");
+        yes(ask.askUser("").state == ASK_SKIPPED);
+        yes(ask.card.hidden && ask.askReply == null);
+        yes(ask.askUser("first").text.equals("first"));
+        ask.listener = q -> ask.control.stop();
+        yes(ask.askUser("first").state == ASK_STOPPED);
+        yes(ask.askReply == null);
+        for (int stage = 0; stage <= 2; stage++) {
+            TestsActionExecution p = new TestsActionExecution();
+            p.stopAt = stage;
+            try {
+                p.exec(action("text").put("text", "local"));
+                yes(stage == 0);
+            } catch (StoppedException expected) {
+                yes(stage != 0);
+            }
+            yes(p.imeCalls == (stage == 1 ? 0 : 1));
+            yes(p.clipboardCalls == (stage == 0 ? 1 : 0));
+        }
         int[][] coords={{200,600,200,200,400},{200,200,200,600,400},{100,400,300,400,400},{300,400,100,400,400}};
         String[] dirs={"down","up","left","right"};
         for(int i=0;i<dirs.length;i++) {
@@ -110,11 +160,11 @@ public final class TestsActionExecution {
 with tempfile.TemporaryDirectory(prefix='action_exec_') as tmp:
     base=Path(tmp).resolve()
     assert base.name.startswith('action_exec_') and base != ROOT
-    sources=[]
+    sources=[str(ROOT / 'agent-lite/src/com/dsh/agentlite/TaskControl.java')]
     for name in ['JSONObject.java','JSONArray.java','JsonCodec.java']:
         dest=base/'org/json'/name;dest.parent.mkdir(parents=True,exist_ok=True)
         dest.write_text(json_source if name=='JSONObject.java' else fixture.STUBS['org/json/'+name])
         sources.append(str(dest))
     dest=base/'TestsActionExecution.java';dest.write_text(program);sources.append(str(dest))
     subprocess.run(['javac','--release',os.environ.get('JAVA_RELEASE','11'),'-encoding','UTF-8','-d',str(base),*sources],check=True)
-    subprocess.run(['java','-cp',str(base),'com.dsh.agentlite.TestsActionExecution'],check=True)
+    subprocess.run(['java','-cp',str(base),'com.dsh.agentlite.TestsActionExecution'],check=True,timeout=15)

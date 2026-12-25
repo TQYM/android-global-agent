@@ -24,7 +24,9 @@ bash scripts/e2e-local.sh              # ③ 本地端到端：真起服务 + �
 bash deploy/deploy-server.sh           # ④ 线上部署（默认只打印计划，加 --yes 才执行）
 ```
 
-没装 Go 也能构建客户端：
+完整发布需要同一次构建的 APK 和 Linux 服务端。单端构建仅供独立使用，构建失败或缺少一端时发布脚本会中止。发布包只收录清单中的两端产物，打包后自动解压核对 SHA-256。
+
+没装 Go 时可选择自备工具链或仅构建客户端。
 
 ```bash
 bash scripts/fetch-go.sh               # 让整合层自备一份 Go（装到 ~/.agent-unified-go，不污染系统）

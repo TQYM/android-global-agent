@@ -135,7 +135,7 @@ public class LlmClient {
      * 网络调用线程池。
      *
      * <p>存在的唯一理由是让「取消」不必等阻塞中的 socket：请求在池线程里跑，
-     * 主循环轮询结果并检查取消标志（见 {@link #chatCancellable}）。
+     * 主循环等待可直接取消的任务（见 {@link #chatCancellable}）。
      * daemon 线程 + cached 池：空闲线程自动回收，也不会拖住进程退出。
      */
     private static final java.util.concurrent.ExecutorService NET_POOL =
@@ -145,8 +145,9 @@ public class LlmClient {
                 return t;
             });
 
-    /** 取消检查间隔。越小越即时、越大越省电；200ms 对交互已无感。 */
-    private static final long CANCEL_POLL_MS = 200;
+    private final java.util.concurrent.CountDownLatch stopSignal = new java.util.concurrent.CountDownLatch(1);
+    private final java.util.Set<java.util.concurrent.Future<?>> pendingCalls =
+            java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     /** 正在进行的连接（供 {@link #cancel()} 断开）。 */
     private volatile HttpURLConnection active;
@@ -161,6 +162,8 @@ public class LlmClient {
      */
     public void cancel() {
         cancelled = true;
+        stopSignal.countDown();
+        for (java.util.concurrent.Future<?> call : pendingCalls) call.cancel(true);
         HttpURLConnection c = active;
         if (c != null) {
             try { c.disconnect(); } catch (Exception ignored) { }
@@ -275,11 +278,12 @@ public class LlmClient {
             } catch (Exception e) {
                 last = e;
                 String msg = String.valueOf(e.getMessage());
-                if (!msg.contains("HTTP 429") && !msg.contains("quota")) throw e;
+                if (attempt == 3 || (!msg.contains("HTTP 429") && !msg.contains("quota"))) throw e;
                 int waitSec = 20 * (attempt + 1);
                 android.util.Log.i("LlmClient", "429 限流，" + waitSec + "s 后重试（第 " + (attempt + 1) + " 次）");
                 try {
-                    Thread.sleep(waitSec * 1000L);
+                    if (stopSignal.await(waitSec, java.util.concurrent.TimeUnit.SECONDS))
+                        throw new CancelledException("任务已停止");
                 } catch (InterruptedException ie) {
                     // 恢复中断标志：被停止/接管打断时不该吞掉这个信号
                     Thread.currentThread().interrupt();
@@ -290,35 +294,30 @@ public class LlmClient {
         throw last;
     }
 
-    /**
-     * 把一次请求交给网络线程执行，主线程轮询等待——这样「取消」不必等 socket。
-     *
-     * <p>为什么不能直接同步调用：{@code stop()} 里的 {@code disconnect()} 只能中断
-     * <b>已建立连接</b>的请求；连接阶段（地址不可达、DNS 慢）不响应它。真机实测
-     * （2026-09-14）：点停止后仍要等满 15 秒 connect 超时才退出，用户看到的是
-     * 「按了停止没反应」。轮询把两者解耦：主循环最多 200ms 就退出，滞留的 socket
-     * 在后台自然收尾，其返回值被丢弃（cancelled 已置位）。
-     */
+    /** 先登记再检查取消状态，保证停止发生在提交前后都能唤醒等待方。 */
     private String chatCancellable(JSONArray messages) throws Exception {
-        java.util.concurrent.Future<String> f = NET_POOL.submit(() -> chatOnce(messages));
-        for (;;) {
-            if (cancelled) {
-                f.cancel(true);
-                throw new CancelledException("任务已停止");
-            }
-            try {
-                return f.get(CANCEL_POLL_MS, java.util.concurrent.TimeUnit.MILLISECONDS);
-            } catch (java.util.concurrent.TimeoutException te) {
-                // 正常：继续轮询，既等结果也等取消
-            } catch (java.util.concurrent.ExecutionException ee) {
-                Throwable cause = ee.getCause();
-                if (cause instanceof Exception) throw (Exception) cause;
-                throw new Exception(String.valueOf(cause));
-            } catch (InterruptedException ie) {
-                Thread.currentThread().interrupt();
-                f.cancel(true);
-                throw new CancelledException("任务被中断");
-            }
+        java.util.concurrent.FutureTask<String> call =
+                new java.util.concurrent.FutureTask<>(() -> chatOnce(messages));
+        pendingCalls.add(call);
+        try {
+            if (cancelled) throw new CancelledException("任务已停止");
+            NET_POOL.execute(call);
+            String result = call.get();
+            if (cancelled) throw new CancelledException("任务已停止");
+            return result;
+        } catch (java.util.concurrent.CancellationException stopped) {
+            throw new CancelledException("任务已停止");
+        } catch (java.util.concurrent.ExecutionException error) {
+            if (cancelled) throw new CancelledException("任务已停止");
+            Throwable cause = error.getCause();
+            if (cause instanceof Exception) throw (Exception) cause;
+            throw new Exception(String.valueOf(cause));
+        } catch (InterruptedException interrupted) {
+            call.cancel(true);
+            Thread.currentThread().interrupt();
+            throw new CancelledException("任务被中断");
+        } finally {
+            pendingCalls.remove(call);
         }
     }
 
@@ -536,6 +535,7 @@ public class LlmClient {
         conn.setRequestProperty("Content-Type", contentType);
         active = conn;
         try {
+            if (cancelled) throw new CancelledException("任务已停止");
             // 输出流必须关闭：不关会一直占着连接，服务端也可能等不到请求结束。
             java.io.OutputStream os = conn.getOutputStream();
             try {

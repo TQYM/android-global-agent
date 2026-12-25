@@ -28,7 +28,6 @@ import java.util.Map;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
@@ -57,17 +56,18 @@ public class AgentEngine {
 
     private final Context app;
     private volatile boolean running;
-    private volatile boolean stopRequested;
+    private volatile TaskControl control = new TaskControl();
     private volatile Thread thread;
     private volatile Listener listener;
 
-    /** 当前任务正在使用的 LLM 客户端：stop() 据此断开进行中的请求（手册 §15.2-2）。 */
-    private volatile LlmClient activeLlm;
+    private LlmClient mainLlm;   // 仅执行线程访问，规划器复用本轮凭据通道。
     private int step;
     private String lastApp;        // 当前任务所在应用包名
     private boolean visionOnly;    // 纯视觉模式（节点被应用屏蔽）
     private boolean visionForced;  // 受限应用强制纯视觉（生态封锁档降级执行）
     private String pendingNote;    // list_apps 等动作产生的附注，拼进下一条感知消息
+    private AgentPolicy.Config policyCfg;                  // 动作策略（懒建，来自默认档）
+    private final Map<String, Integer> policyDenies = new HashMap<>(); // 同一动作被拒次数
     private List<String[]> installedCache; // {label, pkg} 已安装应用缓存
     private boolean clipPending;   // 剪贴板已写入，引导下一步点「粘贴」
     private String rootPasteDone;  // 已用 keyevent279 粘过的文本（防同文死循环）
@@ -77,8 +77,8 @@ public class AgentEngine {
     private volatile boolean pauseRequested;  // 用户点了「接管」
     private volatile CountDownLatch pauseLatch;
     private final Queue<String> supplements = new ConcurrentLinkedQueue<>();
-    private volatile CountDownLatch authLatch;
-    private volatile int authDecision;
+    private volatile TaskControl.Reply<Integer> authReply;
+    private volatile TaskControl.Reply<String> askReply;
     private String currentTask;
     private boolean resultShown;              // 终态卡片已弹出（引擎收尾时保留卡片）
     private int guardSkipStep = -1;           // 交还接管后的一步内跳过敏感守卫（防同页重触发）
@@ -87,6 +87,16 @@ public class AgentEngine {
     /** 上一步「应当到达」的前台包名片段（null = 无期望）。 */
     private String expectPkg;
     private String expectLabel;
+    /**
+     * 上一步是**事务直达**（{@code intent}）时的回执，null = 无。
+     *
+     * <p>闹钟/计时/日程/分享由系统应用在后台落库，屏幕上可能**完全没有变化**
+     * （skip_ui 时连界面都不跳）。这类动作的达成证据不是「屏幕变了」，而是
+     * 「startActivity 没抛异常」——系统接受了这次事务。没有这条通道时，一次
+     * 完全成功的建闹钟会被判成「未观察到完成证据」，然后如实降级为「不确定」，
+     * 用户看到的是「可能没成功」，实际闹钟已经建好了（2026-10-30 真机）。
+     */
+    private String txnProof;
     /**
      * 上一步登记的「屏幕应当发生变化」弱期望（动作描述），null = 无。
      *
@@ -258,7 +268,7 @@ public class AgentEngine {
             log("无障碍服务未开启——请在设置里打开「Agent 无障碍服务」");
             return false;
         }
-        stopRequested = false;
+        control = new TaskControl();
         running = true;
         step = 0;
         currentTask = task;
@@ -272,6 +282,7 @@ public class AgentEngine {
         expectPkg = null;
         expectLabel = null;
         expectEffect = null;
+        txnProof = null;
         lastScreenFp = null;
         foregroundPkg = null;
         sawForegroundChange = false;
@@ -286,7 +297,7 @@ public class AgentEngine {
             try {
                 runLoop(task);
             } catch (Throwable t) {
-                if (stopRequested || t instanceof LlmClient.CancelledException) {
+                if (control.stopped() || t instanceof LlmClient.CancelledException) {
                     log("任务已停止");
                     history("终止", "用户停止");
                 } else if (t instanceof LlmClient.CredentialUnavailableException) {
@@ -299,10 +310,15 @@ public class AgentEngine {
                 // 释放 running 之前取本次终态，后续任务的重置不会污染这份结果。
                 final String finishedResult = terminalResult == null ? "失败" : terminalResult;
                 final String finishedDetail = terminalDetail == null ? "执行结束但未产生终态" : terminalDetail;
-                activeLlm = null;
-                running = false;
-                OverlayController ov = overlay();
-                if (ov != null) ov.taskEnded(resultShown);
+                restoreIme();
+                mainLlm = null;
+                final boolean shown = resultShown;
+                try {
+                    OverlayController ov = overlay();
+                    if (ov != null) ov.taskEnded(shown);
+                } finally {
+                    running = false;
+                }
                 status();
                 if (completion != null) {
                     try { completion.onResult(mySeq, commandId, finishedResult, finishedDetail); }
@@ -310,7 +326,7 @@ public class AgentEngine {
                 }
                 new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
                     if (mySeq == RUN_SEQ.get()) KeepAliveService.updateState(app, false);
-                }, resultShown ? 4000 : 1000);
+                }, shown ? 4000 : 1000);
             }
         }, "agent-loop");
         thread.start();
@@ -318,15 +334,7 @@ public class AgentEngine {
     }
 
     public void stop() {
-        stopRequested = true;
-        // 立刻断开进行中的模型请求：只置标志位的话，用户要等最长 120 秒的读超时
-        // 才看到任务停下（手册 §15.2-2）。断开会让 chat() 抛 CancelledException。
-        LlmClient l = activeLlm;
-        if (l != null) l.cancel();
-        CountDownLatch p = pauseLatch;   // 接管等待中也要能停止（零延迟夺回控制权）
-        if (p != null) p.countDown();
-        CountDownLatch a = authLatch;    // 授权等待中同理
-        if (a != null) { authDecision = 2; a.countDown(); }
+        control.stop();
         log("收到停止请求");
     }
 
@@ -354,9 +362,8 @@ public class AgentEngine {
 
     /** 授权三选项结果：0=单次允许 1=始终允许 2=拒绝。 */
     public void submitAuth(int d) {
-        authDecision = d;
-        CountDownLatch l = authLatch;
-        if (l != null) l.countDown();
+        TaskControl.Reply<Integer> reply = authReply;
+        if (reply != null) reply.submit(d);
     }
 
     private OverlayController overlay() {
@@ -377,6 +384,10 @@ public class AgentEngine {
             "  * 电商商品搜索: target=\"淘宝|京东|拼多多|闲鱼|美团\", intent=\"search\", param=\"iPhone 16\"\n" +
             "  * 拨打电话/发短信: intent=\"dial\", param=\"10086\" 或 intent=\"sms\", param=\"10086:查话费\"\n" +
             "  * 网页直达: intent=\"browse\", param=\"https://...\"\n" +
+            "- {\"action\":\"intent\",\"kind\":\"alarm\",\"hour\":7,\"minute\":30,\"label\":\"起床\",\"days\":\"1,2,3,4,5\",\"skip_ui\":true}  事务直达：设闹钟（days 用 1~7 表示周一~周日，空=只响一次）\n" +
+            "- {\"action\":\"intent\",\"kind\":\"timer\",\"seconds\":600,\"label\":\"煮面\"}  事务直达：倒计时\n" +
+            "- {\"action\":\"intent\",\"kind\":\"calendar\",\"title\":\"周会\",\"begin_ms\":<epoch毫秒>,\"minutes\":60,\"location\":\"会议室\"}  事务直达：新建日程（时间先换算成绝对时间）\n" +
+            "- {\"action\":\"intent\",\"kind\":\"share\",\"text\":\"...\",\"subject\":\"...\"}  事务直达：把文字分享到其他应用（系统分享面板）——仅当用户明确要求分享时使用，选定目标应用后由用户确认发送\n" +
             "- {\"action\":\"open_url\",\"url\":\"...\"}              打开指定 URL 或应用 Scheme（如 amapuri://、bilibili://、alipayqr://、tel:、weixin://）\n" +
             "- {\"action\":\"setting\",\"page\":\"wifi\"}             直达系统设置页(可选: wifi bluetooth display sound apps notifications location security battery storage date language accessibility airplane network vpn nfc cast developer deviceinfo)\n" +
             "- {\"action\":\"app\",\"package\":\"包名\"}               启动应用（微信=com.tencent.mm 闲鱼=com.taobao.idlefish 淘宝=com.taobao.taobao 支付宝=com.eg.android.AlipayGphone 美团=com.sankuai.meituan 抖音=com.ss.android.ugc.aweme 哔哩哔哩=tv.danmaku.bili 小红书=com.xingin.xhs 高德地图=com.autonavi.minimap QQ=com.tencent.mobileqq 拼多多=com.xunmeng.pinduoduo 京东=com.jingdong.app.mall 携程=ctrip.android.view 微博=com.sina.weibo；其他应用填 package 为中文名即可）\n" +
@@ -522,7 +533,7 @@ public class AgentEngine {
         LlmClient llm = LlmClient.forPrefs(app, prefs, prefs.model())
                 .visionModel(prefs.visionModel())
                 .tokenListener((p, c, t) -> prefs.addTokens(p, c, t));
-        activeLlm = llm;   // 登记给 stop()：停止时直接断开进行中的请求
+        mainLlm = llm;
         int maxSteps = prefs.maxSteps();
         unregisteredRetries = 0;
         askTimeouts = 0;
@@ -547,6 +558,7 @@ public class AgentEngine {
                 FlowMemory.markHit(app, memo.fp);
                 log("命中操作记忆库：" + FlowPlan.describe(memo));
                 int replayed = replayFlow(memo, maxSteps);
+                if (control.stopped()) throw new StoppedException();
                 if (replayed == REPLAY_OK) {
                     FlowMemory.markOk(app, memo.fp);
                     String summary = "已按记忆库直接完成（" + memo.steps.size() + " 步，未重新规划）";
@@ -558,7 +570,7 @@ public class AgentEngine {
                     status();
                     return;
                 }
-                if (stopRequested) {
+                if (control.stopped()) {
                     log("任务已被用户停止");
                     history("终止", "用户停止");
                     return;
@@ -582,6 +594,7 @@ public class AgentEngine {
 
         // 语义理解前置：轻量规划模型把「人话」转成结构化执行简报（失败容错，不影响主流程）
         String plan = planTask(prefs, task);
+        if (control.stopped()) throw new StoppedException();
         StringBuilder firstMsg = new StringBuilder("任务：").append(task);
         // 已装应用匹配注入：模型不再靠猜，直接拿到真实包名
         String matched = matchInstalled(task);
@@ -598,7 +611,7 @@ public class AgentEngine {
 
         String lastKey = "";
         int repeats = 0;
-        java.util.List<String> fpHistory = new java.util.ArrayList<>();
+        int unchangedSteps = 0;
         // 震荡看门狗用：最近 6 步的动作键与屏幕状态
         java.util.ArrayDeque<String> recentActs = new java.util.ArrayDeque<>();
         java.util.ArrayDeque<String> recentFps = new java.util.ArrayDeque<>();
@@ -607,15 +620,16 @@ public class AgentEngine {
         boolean visionOn = vision;
         String lastVisualFp = null;
         lastApp = null;
+        policyDenies.clear();
+        ecoPolicy = null;   // 新任务重读「应用限制」档位（用户可能刚改过）
         visionOnly = false;
         visionForced = false;
         pendingNote = null;
         boolean prevFailed = false;
 
-        try {
         long startedAt = android.os.SystemClock.elapsedRealtime();
         for (step = 1; step <= maxSteps; step++) {
-            if (stopRequested) { log("任务已被用户停止"); history("终止", "用户停止"); return; }
+            if (control.stopped()) { log("任务已被用户停止"); history("终止", "用户停止"); return; }
             if (android.os.SystemClock.elapsedRealtime() - startedAt > MAX_TASK_MILLIS) {
                 failTask("任务超时（超过 " + (MAX_TASK_MILLIS / 60000) + " 分钟），已停止——请缩小任务范围后重试");
                 return;
@@ -717,7 +731,7 @@ public class AgentEngine {
                 }
                 continue;
             }
-            if (nodes.isEmpty() && !chromeOnly) {   // 加载中的空屏不值得问模型
+            if (nodes.isEmpty() && !chromeOnly && !visionForced && !visionOnly) {   // 加载中的空屏不值得问模型
                 sleep(1200);
                 nodes = svc.collectNodes();
             }
@@ -836,7 +850,13 @@ public class AgentEngine {
 
             String reply;
             try {
-                reply = llm.chat(messages);
+                if (!control.register(llm::cancel)) throw new LlmClient.CancelledException("任务已停止");
+                try {
+                    reply = llm.chat(messages);
+                } finally {
+                    control.clear();
+                }
+                if (control.stopped()) throw new LlmClient.CancelledException("任务已停止");
             } catch (LlmClient.QuotaExhaustedException qe) {
                 // 额度不足与网络故障是两回事，必须给出不同指引：
                 // 前者让用户去充值，后者让用户查网络/配置。
@@ -902,14 +922,7 @@ public class AgentEngine {
             if ("ask".equals(kind)) {
                 String q = action.optString("question", "");
                 log("向用户提问: " + q);
-                OverlayController ovAsk = overlay();
-                if (ovAsk != null) {
-                    ovAsk.showAsk(q);
-                }
                 AskResult answer = askUser(q);
-                if (ovAsk != null) {
-                    ovAsk.hideCard();
-                }
                 if (answer.state == ASK_STOPPED) {
                     // 用户在等待回答期间点了停止：这不是回答，直接走用户停止终态
                     log("任务已被用户停止（等待回答期间）");
@@ -959,6 +972,12 @@ public class AgentEngine {
                 // 「确实到达过被期望的目标」这一既成事实，否则 PROVEN 永不成立。
                 String expectForJudge = (expectPkg != null) ? expectPkg : arrivedExpectPkg;
                 int verdict = judgeDone(sawForegroundChange, expectForJudge, foregroundPkg);
+                if (verdict == DONE_UNPROVEN && txnProof != null) {
+                    // 事务直达不改变屏幕：闹钟/计时/日程建在系统里，界面上看不出变化。
+                    // 回执即证据——系统受理了这次事务（startActivity 未抛异常）。
+                    verdict = DONE_PROVEN;
+                    log("完成证据：事务回执「" + txnProof + "」");
+                }
                 // 复验先行：无证据时追问一次（只追问一次；第二次不再放行，转「不确定」终态）
                 if (verdict == DONE_UNPROVEN && !doneVerifyAsked) {
                     doneVerifyAsked = true;
@@ -1050,9 +1069,11 @@ public class AgentEngine {
             }
 
             String execErr = null;
+            txnProof = null;   // 回执只算「最后这一步」，别让旧证据给后续的 done 背书
             String label = kind;
             try {
                 label = exec(svc, action, nodes);
+                if (control.stopped()) throw new StoppedException();
                 // 登记弱期望：这三类动作没有可预知的「目标包名」，但都必须让屏幕变化。
                 // text 由无障碍层返回值保证（setText 成功即写入成功）；remote 是跨设备，
                 // 本机屏幕本就不该变化——都不登记。
@@ -1087,8 +1108,14 @@ public class AgentEngine {
             boolean guidePaste = clipPending;
             clipPending = false;
 
-            // 自适应等待：感知树变化或超时（150ms 轮询，上限 1.0s，提速）
-            if (!"wait".equals(kind)) waitForChange(svc, nodes);
+            // 语义模式等待节点变化，视觉模式在短暂稳定后采样。
+            if (!"wait".equals(kind)) {
+                // 视觉路径使用下一张新截图复验，空节点树轮询不会提供变化证据。
+                // 启动应用仍等待窗口变化，避免记录到切换前的前台包名。
+                if ((visionForced || visionOnly) && !"app".equals(kind)) sleep(150);
+                else waitForChange(svc, nodes);
+            }
+            if (control.stopped()) throw new StoppedException();
 
             // 操作记忆库：把这一步成功执行的动作压成「可照做的一步」（含语义锚点与比例坐标）。
             // 一旦出现白名单外的动作（跨设备 remote、直达 API、信息类）就整条作废——
@@ -1122,8 +1149,8 @@ public class AgentEngine {
 
             // 无进展看门狗：普通节点用语义指纹；纯视觉/状态栏污染场景改用截图摘要。
             // 截图失败时不在纯视觉模式下判定「屏幕不变」，避免把感知失败误报为卡死。
-            List<NodeInfo> fpNodes = svc.collectNodes();
-            String fpNowForWatchdog = NodeInfo.fingerprint(fpNodes);
+            if (control.stopped()) throw new StoppedException();
+            String fpNowForWatchdog;
             boolean visualEvidence = true;
             if (visionForced || visionOnly) {
                 // 动作后的截图必须是新采样，不能复用动作前摘要，否则连续动作会被伪装成无变化。
@@ -1137,16 +1164,13 @@ public class AgentEngine {
                     fpNowForWatchdog = "visual-unavailable-" + step;
                     visualEvidence = false;
                 }
+            } else {
+                fpNowForWatchdog = NodeInfo.fingerprint(svc.collectNodes());
             }
-            fpHistory.add(fpNowForWatchdog);
-            if (fpHistory.size() >= 6) {
-                java.util.List<String> tail = fpHistory.subList(fpHistory.size() - 6, fpHistory.size());
-                boolean allSame = true;
-                for (int i = 1; i < tail.size(); i++) if (!tail.get(i).equals(tail.get(0))) { allSame = false; break; }
-                if (allSame && visualEvidence) {
-                    failTask("屏幕连续 6 步无任何变化，疑似卡死，已自动停止（可缩小任务范围后重试）");
-                    return;
-                }
+            unchangedSteps = fpNowForWatchdog.equals(recentFps.peekLast()) ? unchangedSteps + 1 : 1;
+            if (unchangedSteps >= 6 && visualEvidence) {
+                failTask("屏幕连续 6 步无任何变化，疑似卡死，已自动停止（可缩小任务范围后重试）");
+                return;
             }
 
             // 震荡看门狗（补指纹看门狗与重复检测之间的缺口）：
@@ -1154,7 +1178,7 @@ public class AgentEngine {
             //   · 指纹看门狗对空节点屏写入交替哨兵，且本场景还是「空/非空」交替 → allSame 永不成立。
             // 判据：最近 6 步里屏幕状态 ≤2 种 **且** 动作 ≤2 种 —— 在两个状态间来回横跳且毫无进展。
             recentActs.addLast(actKey);
-            recentFps.addLast(fpHistory.get(fpHistory.size() - 1));
+            recentFps.addLast(fpNowForWatchdog);
             while (recentActs.size() > 6) { recentActs.removeFirst(); recentFps.removeFirst(); }
             if (recentActs.size() == 6) {
                 java.util.Set<String> aSet = new java.util.HashSet<>(recentActs);
@@ -1175,7 +1199,7 @@ public class AgentEngine {
                 nextMsg += "\n注意：上一步坐标落入挖孔/曲面/系统栏禁触区，已被自动向内修正 " + clampDist +
                         "px。若该动作未生效，请基于修正后的位置重新给出坐标。";
             }
-            if (repeats >= 1) {
+            if (repeats >= 1 && unchangedSteps >= 2 && visualEvidence) {
                 nextMsg = "警告：你已连续 " + (repeats + 1) + " 次执行完全相同但没有进展的动作。" +
                         "禁止重复执行！当前页面未发生变化，必须立即换策略：换用不同坐标、通过 scroll 翻页找目标，或者返回上一页重试。";
             }
@@ -1188,9 +1212,6 @@ public class AgentEngine {
             messages.put(LlmClient.textMsg("user", nextMsg));
             messages = trimHistory(messages, HISTORY_KEEP);
             status();
-        }
-        } finally {
-            restoreIme();   // 归还借用的输入法
         }
         failTask("达到最大步数 " + maxSteps + " 仍未完成，可缩小任务范围后重试");
     }
@@ -1250,7 +1271,7 @@ public class AgentEngine {
         int backRetries = 0;  // 异常跳转的返回次数（守则 4 f 的 key 4 复验，上限 2）
         int[] scr = screenSize();
         for (int i = 0; i < total; i++) {
-            if (stopRequested) { log("记忆库复现被用户停止"); return REPLAY_INTERRUPTED; }
+            if (control.stopped()) { log("记忆库复现被用户停止"); return REPLAY_INTERRUPTED; }
             FlowPlan.Step s = r.steps.get(i);
             AgentA11yService svc = AgentA11yService.get();
             if (svc == null) { log("记忆库复现中止：无障碍服务断开"); return REPLAY_INTERRUPTED; }
@@ -1313,6 +1334,7 @@ public class AgentEngine {
             String label;
             try {
                 label = exec(svc, act, nodes);
+                if (control.stopped()) return REPLAY_INTERRUPTED;
                 executed++;
             } catch (Exception e) {
                 log("记忆库复现第 " + (i + 1) + " 步执行失败：" + trim(e.getMessage(), 160));
@@ -1733,8 +1755,47 @@ public class AgentEngine {
      * reason != null = 敏感场景强制接管（弹「请手动操作」卡片）；null = 用户主动接管。
      * 返回 false = 接管期间用户停止了任务。
      */
+    /**
+     * 当前的动作策略开关：保护本应用 + 外发确认 + 不逐次问。
+     * 应用自己的档位不在这里——由 {@link #ecoTier} 从 {@link EcoPolicy}（「应用限制」页可改）查。
+     * 读失败退回默认，绝不因为配置问题放开闸门。
+     */
+    private AgentPolicy.Config policyConfig() {
+        if (policyCfg == null) {
+            try {
+                policyCfg = AgentPolicy.defaultConfig(app.getPackageName());
+            } catch (RuntimeException e) {
+                policyCfg = AgentPolicy.permissive();
+            }
+        }
+        return policyCfg;
+    }
+
+    /** 应用档案缓存：同一个任务里档位不会变，避免每步都解析一遍 JSON。 */
+    private EcoPolicy ecoPolicy;
+
+    /**
+     * 查目标应用属哪一档（{@link EcoPolicy}）。
+     *
+     * <p>这不是新增数据源：档位早就存在 SharedPreferences 里、也有 UI 能改，只是此前
+     * 引擎只拿它取应用中文名（{@code app} 分支），{@code tier} 从未参与判定。
+     * 读不出来时按 {@code AUTO} 放行——档案损坏不该把功能变成故障，真正的护栏还有
+     * {@link SensitiveGuard} 与 {@link AgentPolicy} 的其余规则。
+     */
+    private int ecoTier(String pkg) {
+        if (pkg == null || pkg.isEmpty()) return EcoPolicy.AUTO;
+        try {
+            if (ecoPolicy == null) ecoPolicy = new EcoPolicy(app);
+            return ecoPolicy.tierOf(pkg);
+        } catch (RuntimeException e) {
+            return EcoPolicy.AUTO;
+        }
+    }
+
     private boolean enterPause(String reason) {
         pauseRequested = false;
+        if (control.stopped()) return false;
+        pauseLatch = new CountDownLatch(1);
         OverlayController ov = overlay();
         String pauseText = reason == null ? "已接管 · 任务暂停" : "请手动操作 · 任务暂停";
         log(reason == null ? "用户接管，任务暂停（呼吸灯切为素色轮廓）" : "敏感节点强制接管");
@@ -1743,18 +1804,10 @@ public class AgentEngine {
             ov.setPaused(reason);
             if (reason != null) ov.showTakeover(reason);
         }
-        pauseLatch = new CountDownLatch(1);
-        while (!stopRequested) {
-            try {
-                if (pauseLatch.await(400, TimeUnit.MILLISECONDS)) break;
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                break;
-            }
-        }
+        boolean resumed = control.await(pauseLatch, Long.MAX_VALUE);
         pauseLatch = null;
         if (ov != null) { ov.hideCard(); ov.clearPaused(); }
-        if (stopRequested) return false;
+        if (!resumed || control.stopped()) return false;
         log("用户已交还控制权，AI 继续执行");
         return true;
     }
@@ -1762,22 +1815,20 @@ public class AgentEngine {
     /** 事前授权三选项（报告 §5.1.1）：阻塞等决策；返回 0=单次 1=始终 2=拒绝。 */
     private int requestAuth(String appLabel) {
         OverlayController ov = overlay();
+        if (control.stopped()) return 2;
         if (ov == null) return 0;
         log("事前授权询问：「" + appLabel + "」");
-        authLatch = new CountDownLatch(1);
-        authDecision = 0;
-        ov.showAuth(appLabel);
-        while (!stopRequested) {
-            try {
-                if (authLatch.await(400, TimeUnit.MILLISECONDS)) break;
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                break;
-            }
+        TaskControl.Reply<Integer> reply = new TaskControl.Reply<>();
+        authReply = reply;
+        Integer answer;
+        try {
+            ov.showAuth(appLabel);
+            answer = reply.await(control, Long.MAX_VALUE);
+        } finally {
+            authReply = null;
+            ov.hideCard();
         }
-        authLatch = null;
-        ov.hideCard();
-        int d = stopRequested ? 2 : authDecision;
+        int d = answer == null || control.stopped() ? 2 : answer;
         log("授权决策：" + (d == 0 ? "单次允许" : d == 1 ? "始终允许" : "拒绝"));
         return d;
     }
@@ -1900,15 +1951,15 @@ public class AgentEngine {
         sleep(60);
         long deadline = System.currentTimeMillis() + 600;
         while (System.currentTimeMillis() < deadline) {
-            if (stopRequested) return;
+            if (control.stopped()) return;
             List<NodeInfo> cur = svc.collectNodes();
             if (!NodeInfo.fingerprint(cur).equals(fp)) return;
             sleep(80);
         }
     }
 
-    private static void sleep(long ms) {
-        try { Thread.sleep(ms); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+    private void sleep(long ms) {
+        control.await(new CountDownLatch(1), ms);
     }
 
     private static String trim(String s, int n) {
@@ -2042,9 +2093,11 @@ public class AgentEngine {
      * <p>{@link LlmClient} 默认 160 是给「单个动作 JSON」的预算；一份 FlowSpec
      * （目标 + 槽位 + 步骤 + 完成判据 + 风险）远超这个量，沿用默认会被截断成
      * **不闭合的 JSON**，表现为转译永远失败且只留一句「JSON 解析失败」的日志
-     * （设计方案 §12 预算：输出 ~250 token，故取 400 硬顶）。
+     * （短任务上限 400 token，长任务上限见 LONG_TASK_PLAN_TOKENS）。
      */
     private static final int TRANSLATE_MAX_TOKENS = 400;
+    // 长任务包含多项约束，允许结构化步骤完整返回，仍只发一次规划请求。
+    private static final int LONG_TASK_PLAN_TOKENS = 800;
 
     /**
      * 语义转译前置：用轻量模型把「人话」转成**结构化流程**，失败容错、绝不阻塞主流程。
@@ -2064,14 +2117,10 @@ public class AgentEngine {
             if (plannerModel == null || plannerModel.isEmpty()) return null;
             OverlayController ov = overlay();
             if (ov != null) ov.progress("理解任务中…");
-            // activeLlm 此时是本任务主客户端；规划器沿用同一付费主体，不重读通道选择。
-            LlmClient planner = activeLlm.forModel(plannerModel)
-                    .maxTokens(TRANSLATE_MAX_TOKENS)
+            // mainLlm 此时是本任务主客户端；规划器沿用同一付费主体，不重读通道选择。
+            LlmClient planner = mainLlm.forModel(plannerModel)
+                    .maxTokens(task.length() >= 120 ? LONG_TASK_PLAN_TOKENS : TRANSLATE_MAX_TOKENS)
                     .tokenListener((p, c, t) -> prefs.addTokens(p, c, t));
-            // 规划请求同样登记：它先于主循环发出，用户在规划阶段点停止时
-            // 必须能一起断开（真机实测：停止后任务卡在规划请求上等满 connect 超时）。
-            activeLlm = planner;
-
             // 归一化是纯本地规则（不发请求）：纠正常见同音错字、剥句首填充词。
             // 含否定词时 TextNormalizer 内部自动放弃删词——「别打开微信」被删成
             // 「打开微信」是灾难级误判，代价远大于少删一句废话。
@@ -2083,7 +2132,14 @@ public class AgentEngine {
                     task, normalized, matchInstalled(task),
                     MemoryStore.promptBlock(app), RemoteCommand.deviceBlock(app))));
 
-            String reply = planner.chat(msgs);
+            if (!control.register(planner::cancel)) return null;
+            String reply;
+            try {
+                reply = planner.chat(msgs);
+            } finally {
+                control.clear();
+            }
+            if (control.stopped()) return null;
             SemanticTranslator.Result r = SemanticTranslator.interpret(reply, allowedPackages(), normalized);
             // 意图与骨架留给操作记忆库：同款不同参的命中（「点奶茶」→「点咖啡」）靠它，
             // 精确命中（同一句话）则完全不依赖转译结果。
@@ -2129,8 +2185,57 @@ public class AgentEngine {
 
     // ---- 动作执行（零 root 实现） ----
 
+    /**
+     * 包名 → 面向人看的中文名：内置别名表（{@link #APP_NAMES} 的中文名键）→ 已装应用的
+     * 系统标签 → 原包名。用于策略闸门的询问/拒绝文案——裸包名对用户是黑话。
+     */
+    private String appLabelOf(String pkg) {
+        if (pkg == null || pkg.isEmpty()) return "";
+        for (Map.Entry<String, String> e : APP_NAMES.entrySet()) {
+            if (!e.getKey().isEmpty() && pkg.equals(e.getValue())) return e.getKey();
+        }
+        try {
+            PackageManager pm = app.getPackageManager();
+            CharSequence label = pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0));
+            if (label != null && label.length() > 0) return label.toString();
+        } catch (Exception ignored) {
+            // 未安装 / 查询被拒 → 回落到包名
+        }
+        return pkg;
+    }
+
     private String exec(AgentA11yService svc, JSONObject a, List<NodeInfo> currentNodes) throws Exception {
+        if (control.stopped()) throw new StoppedException();
         String kind = a.optString("action", "");
+        // 动作策略闸门（AgentPolicy）：在执行之前判定，而不是等屏幕上出现「支付密码」才拦。
+        // 与 SensitiveGuard 互补——那道闸看屏幕关键词（事后），这道闸看动作与目标应用（事前）。
+        // 三分档：DENY 抛错让模型换路；ASK 交用户手动完成本步后重新感知。
+        {
+            String policyPkg = "app".equals(kind) ? a.optString("package", "") : lastApp;
+            AgentPolicy.Verdict verdict = AgentPolicy.check(
+                    policyConfig(), kind, policyPkg, a.optString("kind", ""), ecoTier(policyPkg),
+                    this::appLabelOf);
+            if (verdict.ask()) {
+                log("策略确认（" + verdict.rule + "）：" + verdict.reason);
+                if (!enterPause(verdict.reason)) {
+                    throw new Exception("用户停止任务（策略确认未通过）");
+                }
+                throw new Exception("这一步已交由用户手动完成；请重新观察当前界面，确认结果后再决定下一步。");
+            }
+            if (verdict.denied()) {
+                String key = kind + "@" + policyPkg;
+                Integer n = policyDenies.get(key);
+                int cnt = (n == null ? 0 : n) + 1;
+                policyDenies.put(key, cnt);
+                log("策略拒绝（" + verdict.rule + "）：" + verdict.reason);
+                if (cnt >= 3) {
+                    throw new Exception("同一动作已被策略拒绝 " + cnt + " 次——" + verdict.reason
+                            + " 请改用其他路径，或直接结束任务。");
+                }
+                throw new Exception(verdict.reason);
+            }
+        }
+        if (control.stopped()) throw new StoppedException();
         switch (kind) {
             case "tap": {
                 // 优先节点直点（ACTION_CLICK 爬可点祖先，治「搜索栏坐标点不动」），失败再手势兜底
@@ -2139,8 +2244,10 @@ public class AgentEngine {
                 }
                 int[] xy = resolvePoint(svc, a, currentNodes);
                 pushTap(xy[0], xy[1]);
+                if (control.stopped()) throw new StoppedException();
                 if (!svc.tap(xy[0], xy[1])) {
-                    if (RootShell.available(app) && RootShell.tap(xy[0], xy[1])) {
+                    if (control.stopped()) throw new StoppedException();
+                    if (RootShell.available(app) && !control.stopped() && RootShell.tap(xy[0], xy[1])) {
                         return (a.has("index") ? "tap#" + a.optInt("index") : "tap") + "(root)@" + xy[0] + "," + xy[1];
                     }
                     throw new Exception("手势被系统取消");
@@ -2186,6 +2293,7 @@ public class AgentEngine {
                 String outgoing = (named == null || named.isEmpty())
                         ? "在「" + spoken + "」本机执行：" + sub
                         : sub;
+                if (control.stopped()) throw new StoppedException();
                 JSONObject cmd = RemoteCommand.send(app, target, outgoing);
                 String cid = cmd.optString("command_id", "");
                 pendingNote = "已把任务「" + sub + "」下发给设备「" + spoken + "」（指令 " + cid
@@ -2222,7 +2330,8 @@ public class AgentEngine {
                 }
                 boolean ok = svc.swipe(x1, y1, x2, y2, a.optInt("dur", 400));
                 if (!ok) {
-                    if (RootShell.available(app) && RootShell.swipe(x1, y1, x2, y2, a.optInt("dur", 400))) {
+                    if (control.stopped()) throw new StoppedException();
+                    if (RootShell.available(app) && !control.stopped() && RootShell.swipe(x1, y1, x2, y2, a.optInt("dur", 400))) {
                         return "swipe(root)";
                     }
                     throw new Exception("滑动手势被系统取消");
@@ -2279,9 +2388,11 @@ public class AgentEngine {
                     if (err == null) return "text";
                     // ACTION_SET_TEXT 被拒 → 尝试 Agent 键盘通道
                 }
+                if (control.stopped()) throw new StoppedException();
                 if (commitViaMergedIme(text, !a.optBoolean("append", false))) {
                     return "text(缝合键盘)";
                 }
+                if (control.stopped()) throw new StoppedException();
                 if (injectViaClipboard(svc, a, text)) {
                     return "text(剪贴板待粘贴)";
                 }
@@ -2332,6 +2443,105 @@ public class AgentEngine {
                 expectPkg = "";
                 expectLabel = "打开设置页 " + page;
                 return "setting " + page;
+            }
+            case "intent": {
+                // 事务型意图（横向对比 dsh-Go 的 intent 工具补齐，2026-10-30）：闹钟/计时/日程/分享
+                // 走系统 Intent，由系统应用完成，不点界面——不受目标 App UI 改版影响，
+                // 也不会被开屏广告/引导页拦路。一步能完成的动作，不该退化成五次点击。
+                // 参数校验在 IntentParams（纯逻辑、零 android 依赖，可桌面 JVM 单测）。
+                String ikind = a.optString("kind", "").toLowerCase();
+                IntentParams.Kind k = IntentParams.kindOf(ikind);
+                if (k == IntentParams.Kind.UNKNOWN) {
+                    throw new Exception("未登记的 intent.kind「" + ikind
+                            + "」——可用: alarm(闹钟) / timer(计时器) / calendar(日程) / share(分享)");
+                }
+                Intent it;
+                String receipt;
+                switch (k) {
+                    case ALARM: {
+                        IntentParams.Plan p = IntentParams.alarm(
+                                a.optInt("hour", -1), a.optInt("minute", -1),
+                                a.optString("label", ""), a.optString("days", ""),
+                                a.optBoolean("skip_ui", false));
+                        if (p.error != null) throw new Exception(p.error);
+                        it = new Intent(android.provider.AlarmClock.ACTION_SET_ALARM);
+                        it.putExtra(android.provider.AlarmClock.EXTRA_HOUR, p.hour);
+                        it.putExtra(android.provider.AlarmClock.EXTRA_MINUTES, p.minute);
+                        if (!p.label.isEmpty()) {
+                            it.putExtra(android.provider.AlarmClock.EXTRA_MESSAGE, p.label);
+                        }
+                        if (p.days.length > 0) {
+                            // AlarmClock.EXTRA_DAYS 要的是 Calendar.DAY_OF_WEEK 常量：
+                            // 1=周日、2=周一 … 7=周六。本项目词表用 1=周一 … 7=周日（更符合
+                            // 中文用户与模型直觉）。映射抽到 IntentParams.toCalendarDay，
+                            // 由 tests/IntentParamsTest.java 钉死——这里写错会变成"早响一天"，
+                            // 且系统不会报任何错。
+                            ArrayList<Integer> days = new ArrayList<>();
+                            for (int d : p.days) days.add(IntentParams.toCalendarDay(d));
+                            it.putExtra(android.provider.AlarmClock.EXTRA_DAYS, days);
+                        }
+                        if (p.skipUi) it.putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, true);
+                        receipt = p.describe();
+                        break;
+                    }
+                    case TIMER: {
+                        IntentParams.Plan p = IntentParams.timer(a.optInt("seconds", 0), a.optString("label", ""));
+                        if (p.error != null) throw new Exception(p.error);
+                        it = new Intent(android.provider.AlarmClock.ACTION_SET_TIMER);
+                        it.putExtra(android.provider.AlarmClock.EXTRA_LENGTH, p.seconds);
+                        if (!p.label.isEmpty()) {
+                            it.putExtra(android.provider.AlarmClock.EXTRA_MESSAGE, p.label);
+                        }
+                        // 计时器一定要跳过界面：停在系统计时页会挡住后续动作。
+                        it.putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, true);
+                        receipt = p.describe();
+                        break;
+                    }
+                    case CALENDAR: {
+                        IntentParams.Plan p = IntentParams.calendar(
+                                a.optString("title", ""), a.optLong("begin_ms", 0L),
+                                a.optInt("minutes", 60), a.optString("location", ""),
+                                a.optString("description", ""));
+                        if (p.error != null) throw new Exception(p.error);
+                        // 用 ACTION_INSERT + 预填 Extras：日历应用自己落库，本应用
+                        // 不需要 WRITE_CALENDAR 权限（零 root 与最小权限都满足）。
+                        it = new Intent(Intent.ACTION_INSERT)
+                                .setData(android.provider.CalendarContract.Events.CONTENT_URI);
+                        it.putExtra(android.provider.CalendarContract.Events.TITLE, p.title);
+                        it.putExtra(android.provider.CalendarContract.EXTRA_EVENT_BEGIN_TIME, p.beginMillis);
+                        it.putExtra(android.provider.CalendarContract.EXTRA_EVENT_END_TIME,
+                                p.beginMillis + p.minutes * 60_000L);
+                        if (!p.location.isEmpty()) {
+                            it.putExtra(android.provider.CalendarContract.Events.EVENT_LOCATION, p.location);
+                        }
+                        if (!p.description.isEmpty()) {
+                            it.putExtra(android.provider.CalendarContract.Events.DESCRIPTION, p.description);
+                        }
+                        receipt = p.describe();
+                        break;
+                    }
+                    case SHARE: {
+                        IntentParams.Plan p = IntentParams.share(a.optString("text", ""), a.optString("subject", ""));
+                        if (p.error != null) throw new Exception(p.error);
+                        Intent send = new Intent(Intent.ACTION_SEND);
+                        send.setType("text/plain");
+                        send.putExtra(Intent.EXTRA_TEXT, p.text);
+                        if (!p.subject.isEmpty()) send.putExtra(Intent.EXTRA_SUBJECT, p.subject);
+                        it = Intent.createChooser(send, "分享到");
+                        receipt = p.describe();
+                        break;
+                    }
+                    default:
+                        throw new Exception("未实现的 intent.kind " + ikind);
+                }
+                // 事务直达的成败由 startActivity 是否抛异常判定，屏幕可以**完全不变**：
+                // skip_ui 的闹钟/计时器直接落库、不跳界面。2026-10-30 真机实测：闹钟
+                // 确实建成了（dumpsys alarm 有 RTC_WAKEUP 条目），但原先照搬 setting 的
+                // 「必须离开本应用」复验把它误判成没生效，还回灌给模型一句假警报，
+                // 于是模型被误导去重试/放弃。故 intent 不登记屏幕期望。
+                startActivity(it);
+                txnProof = receipt;   // 系统已受理 → 这是 done 可用的完成证据（见字段注释）
+                return receipt;
             }
             case "open_url": {
                 String url = a.optString("url", "");
@@ -2422,9 +2632,11 @@ public class AgentEngine {
                             Uri.parse("package:" + app.getPackageName())));
                     throw new Exception("需要先授予「修改系统设置」权限（已打开授权页），授权后重试");
                 }
+                if (control.stopped()) throw new StoppedException();
                 Settings.System.putInt(app.getContentResolver(),
                         Settings.System.SCREEN_BRIGHTNESS_MODE,
                         Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL);
+                if (control.stopped()) throw new StoppedException();
                 Settings.System.putInt(app.getContentResolver(),
                         Settings.System.SCREEN_BRIGHTNESS, level);
                 return "brightness " + level;
@@ -2435,6 +2647,7 @@ public class AgentEngine {
                 int adj = "down".equals(dir) ? AudioManager.ADJUST_LOWER
                         : "mute".equals(dir) ? AudioManager.ADJUST_MUTE
                         : AudioManager.ADJUST_RAISE;
+                if (control.stopped()) throw new StoppedException();
                 am.adjustStreamVolume(AudioManager.STREAM_MUSIC, adj, AudioManager.FLAG_SHOW_UI);
                 return "volume " + dir;
             }
@@ -2507,17 +2720,21 @@ public class AgentEngine {
      * 不可逆动作前的确认手段，确认悬空时唯一安全的行为是**不执行**。
      */
     private AskResult askUser(String question) {
-        askLatch = new java.util.concurrent.CountDownLatch(1);
-        askAnswer = null;
-        Listener l = listener;
-        if (l != null) l.onAsk(question);
+        if (control.stopped()) return new AskResult(ASK_STOPPED, "");
+        TaskControl.Reply<String> reply = new TaskControl.Reply<>();
+        OverlayController ov = overlay();
+        askReply = reply;
+        String askAnswer;
         try {
-            long deadline = System.currentTimeMillis() + 5 * 60_000;
-            while (!stopRequested && System.currentTimeMillis() < deadline) {
-                if (askLatch.await(400, java.util.concurrent.TimeUnit.MILLISECONDS)) break;
-            }
-        } catch (InterruptedException ignored) { }
-        if (stopRequested) return new AskResult(ASK_STOPPED, "");
+            if (ov != null) ov.showAsk(question);
+            Listener l = listener;
+            if (l != null) l.onAsk(question);
+            askAnswer = reply.await(control, 5 * 60_000L);
+        } finally {
+            askReply = null;
+            if (ov != null) ov.hideCard();
+        }
+        if (control.stopped()) return new AskResult(ASK_STOPPED, "");
         if (askAnswer != null && !askAnswer.isEmpty()) return new AskResult(ASK_ANSWERED, askAnswer);
         // 空串 = UI 上用户主动放弃（「不执行」按钮）。真机验证发现：把它与「5 分钟无回答」
         // 合并成同一态，日志会说「用户未在 5 分钟内回答」并进入暂停——用户明明点了按钮，
@@ -2528,12 +2745,9 @@ public class AgentEngine {
 
     /** UI 层提交回答。 */
     public void answerAsk(String answer) {
-        askAnswer = answer;
-        if (askLatch != null) askLatch.countDown();
+        TaskControl.Reply<String> reply = askReply;
+        if (reply != null) reply.submit(answer);
     }
-
-    private volatile java.util.concurrent.CountDownLatch askLatch;
-    private volatile String askAnswer;
 
     /** 键盘无关的通用注入：写剪贴板 + 长按目标输入框，模型下一步点「粘贴」。 */
     private boolean injectViaClipboard(AgentA11yService svc, JSONObject a, String text) {
@@ -2552,17 +2766,20 @@ public class AgentEngine {
             }
             android.content.ClipboardManager cm =
                     (android.content.ClipboardManager) app.getSystemService(android.content.Context.CLIPBOARD_SERVICE);
-            if (cm == null) return false;
+            if (cm == null || control.stopped()) return false;
             cm.setPrimaryClip(android.content.ClipData.newPlainText("agent", text));
             int[] xy = null;
             try { xy = resolvePoint(svc, a, null); } catch (Exception ignored) { }
             if (RootShell.available(app) && !text.equals(rootPasteDone)) {
+                if (control.stopped()) return false;
                 if (xy != null) { svc.tap(xy[0], xy[1]); sleep(350); }
+                if (control.stopped()) return false;
                 if (RootShell.paste()) {
                     rootPasteDone = text;   // 同文重复请求说明没粘上，下次走菜单
                     return true;
                 }
             }
+            if (control.stopped()) return false;
             clipPending = true;
             if (xy != null) svc.longPress(xy[0], xy[1], 900);
             return true;
@@ -2582,6 +2799,7 @@ public class AgentEngine {
                 Settings.Secure.DEFAULT_INPUT_METHOD);
         if (def == null || !def.startsWith("dev.patrickgold.florisboard/")) {
             // 自动借用缝合键盘，任务结束归还用户原输入法
+            if (control.stopped()) return false;
             if (borrowedIme == null) borrowedIme = def;
             boolean ok = Settings.Secure.putString(app.getContentResolver(),
                     Settings.Secure.DEFAULT_INPUT_METHOD,
@@ -2590,6 +2808,7 @@ public class AgentEngine {
             if (!ok) return false;
             sleep(900);   // 等系统解绑旧 IME、绑定桥（receiver 才注册）
         }
+        if (control.stopped()) return false;
         try {
             android.content.Intent it = new android.content.Intent("com.dsh.agent.IME_COMMIT")
                     .setPackage("dev.patrickgold.florisboard")
@@ -2670,10 +2889,11 @@ public class AgentEngine {
         throw new Exception("应用未安装或无启动入口: " + pkg);
     }
 
-    private boolean tryStartApp(String pkg) {
+    private boolean tryStartApp(String pkg) throws StoppedException {
         PackageManager pm = app.getPackageManager();
         Intent it = pm.getLaunchIntentForPackage(pkg);
         if (it == null) return false;
+        if (control.stopped()) throw new StoppedException();
         it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         try {
             app.startActivity(it);
@@ -2684,6 +2904,7 @@ public class AgentEngine {
     }
 
     private void startActivity(Intent it) throws Exception {
+        if (control.stopped()) throw new StoppedException();
         it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         try {
             app.startActivity(it);

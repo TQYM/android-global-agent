@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  实色按钮（Primary / Danger）的文字与图标色。
+  原先写死 @color/elder_on_primary（白），禁用时底色变 elder_disabled_bg(#C9C6C0)，
+  白字压灰底只有 1.70:1 —— WCAG 1.4.3 对 inactive 组件无对比度要求，故非合规问题，
+  但「兑换中…」「识别中…」这类禁用态文案是老人唯一的状态反馈，1.70:1 实际读不出。
+  改用已定义却一直零引用的 elder_disabled_text(#4A4A4A)：5.20:1 on elder_disabled_bg。
+-->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:color="@color/elder_disabled_text" android:state_enabled="false"/>
+    <item android:color="@color/elder_on_primary"/>
+</selector>

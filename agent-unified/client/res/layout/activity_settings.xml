@@ -186,14 +186,37 @@
         </LinearLayout>
 
         <!-- ===== 高级设置开关 ===== -->
-        <Button
+        <!-- 与主页入口块同一套结构（Elder.Tile）：可点容器 + 图标 + 标题 / 说明 -->
+        <LinearLayout
             android:id="@+id/btnAdvanced"
-            style="@style/Elder.Button.Tile"
+            style="@style/Elder.Tile"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="@dimen/elder_gap"
-            android:drawableStart="@drawable/ic_elder_tune"
-            android:text="高级设置（点开）\n一般不用改，可以请家人帮忙"/>
+            android:contentDescription="高级设置。一般不用改，可以请家人帮忙">
+            <ImageView
+                style="@style/Elder.Tile.Icon"
+                android:src="@drawable/ic_elder_tune"/>
+            <LinearLayout
+                android:orientation="vertical"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:layout_height="wrap_content">
+                <TextView
+                    android:id="@+id/tvAdvancedTitle"
+                    style="@style/Elder.Tile.Title"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:importantForAccessibility="no"
+                    android:text="高级设置（点开）"/>
+                <TextView
+                    style="@style/Elder.Tile.Desc"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:importantForAccessibility="no"
+                    android:text="一般不用改，可以请家人帮忙"/>
+            </LinearLayout>
+        </LinearLayout>
 
         <LinearLayout
             android:id="@+id/advancedGroup"

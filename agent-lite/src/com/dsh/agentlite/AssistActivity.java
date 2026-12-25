@@ -35,7 +35,7 @@ public class AssistActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        ElderUi.applyTranslucentTheme(this);   // 手机：浅色大字的透明抽屉主题
+        ElderUi.applyTranslucentTheme(this);   // 手机：深色大字的透明抽屉主题
         setContentView(R.layout.activity_assist);
 
         prefs = new Prefs(this);

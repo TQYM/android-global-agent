@@ -3,4 +3,5 @@
     <string name="app_name">Agent Lite</string>
     <string name="a11y_label">Agent Lite 无障碍服务</string>
     <string name="a11y_desc">为 Agent 客户端提供屏幕感知、手势执行、截图与文字输入能力。全部操作在本机完成。</string>
+    <string name="connect_help">在系统设置中开启「Agent Lite 无障碍服务」，允许读取屏幕并执行点按。</string>
 </resources>

@@ -39,7 +39,7 @@ ios/
 ## 快速开始
 
 ```bash
-# 离线验证（无网络依赖）：构建 + 32 项测试
+# 离线验证（无网络依赖）：构建 + 全部非端到端测试
 bash build-mac.sh
 
 # 全量验证（需先按手册 §8.1 起本地服务端）
@@ -57,7 +57,7 @@ python3 ios/App/generate-project.py         # 生成 Xcode 工程（勿手改）
 bash ios/build-mac.sh --simulator           # 在模拟器上构建并跑测试
 ```
 
-> ⚠️ **模拟器前置条件**：Xcode 的 SDK 版本必须与已安装的模拟器运行时版本匹配。
+> ⚠️ **模拟器前置条件**：显式指定 --simulator 时须先启动 iOS 模拟器，否则脚本返回失败。Xcode 的 SDK 版本必须与已安装的模拟器运行时版本匹配。
 > 不匹配时 `xcodebuild` 的 destination 不可用（报 `iOS 26.5 is not installed`），
 > **而 `simctl` 仍能正常 boot 设备** —— 两个工具口径不同，别被 simctl 骗了。
 > 本机实况与修复步骤见实现手册 §8.3。

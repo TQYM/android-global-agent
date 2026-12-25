@@ -4,6 +4,52 @@
 
 ## [Unreleased]
 
+### Added（`intent` 事务动作：闹钟/计时/日程/分享，2026-10-30）
+
+- **新增第 23 个执行动作 `intent`**（`ActionSchema.SCHEMA_VERSION` → `2026-10-30.1`）：把「设闹钟、倒计时、
+  建日程、把一段文字分享出去」从「找图标→点加号→填表单→保存」的五步点击链，变成一次系统 Intent 落地。
+  来源是横向对比 `ccch1mneyyy/dsh-Go` 的 `intent` 工具：那类操作交给系统应用完成，不受目标应用 UI 改版
+  与开屏广告影响，也不依赖屏幕节点是否可读。
+  - `kind=alarm`：`AlarmClock.ACTION_SET_ALARM`，支持 `hour` / `minute` / `label` / `days` / `skip_ui`；
+    `days` 用 1=周一…7=周日，内部映射到 `Calendar` 常量（`IntentParams.toCalendarDay`，写错会「早响一天」）。
+  - `kind=timer`：`ACTION_SET_TIMER`，1 秒 ~ 24 小时，强制跳过系统界面（停在计时页会挡住后续动作）。
+  - `kind=calendar`：`ACTION_INSERT` + `CalendarContract` 预填，由日历应用落库，**不需要 `WRITE_CALENDAR`**。
+  - `kind=share`：`ACTION_SEND` + `Intent.createChooser`，仅限用户明确要求分享时使用。
+- **`IntentParams`（新文件，纯逻辑层零 android/org.json 依赖）**：参数校验与规范化。校验失败一律返回
+  `error` 由执行层拒绝，**不做小时取模、不截断时长、不补默认标题**，错误文案回显收到的值。
+- **`tests/IntentParamsTest.java`**：77 条断言，接入 `make jvm`；重点钉死 day→Calendar 映射、
+  边界值（hour 24 / minute 60 / days 8 / timer 0 与 86401 / minutes 1441 / 空 title / 超长分享）。
+
+### Added（动作策略闸门 AgentPolicy + 应用档位真正生效，2026-10-30）
+
+- **新增 `AgentPolicy`（纯逻辑，零 android/org.json 依赖）**：在 `exec()` 入口对**动作 + 目标应用**
+  做判定，比「屏幕上出现支付密码才拦」的 `SensitiveGuard` 早一步。三态 `ALLOW / ASK / DENY`，
+  判定顺序 `本应用保护 > 不可代操作 > 外发确认 > 档位确认 > 全局确认`（先 DENY 后 ASK，
+  让「既不可代操作又需确认」的应用落到更严一档）。
+  - `isWriteAction` = `tap / longpress / text / key / intent / open_api`；**不含** `app / open_url /
+    scroll / back / home / setting` 等本身无副作用的动作——把它们算进来会让「每步都问」退化成
+    「什么都问」，用户三分钟就会把闸门关掉。
+  - `ASK` 走 `enterPause` 交还用户手动完成本步，`DENY` 累计同一动作 3 次即终止并说明原因。
+  - 面向用户的文案不许出现裸包名：内置别名表未命中时由引擎用 `PackageManager` 查应用名兜底。
+- **`EcoPolicy` 从三档补到四档并真正接线**：新增 `CONFIRM=3`（可全自动·写操作先问）；
+  此前 `AgentEngine` 只拿 `EcoPolicy.Entry.name` 做文案，`tier` **从未参与任何判定**——
+  「应用限制」页有 UI、有数据、没人执行。现在 `ecoTier()` 把档位喂进 `AgentPolicy`。
+- **修 `EcoPolicy` 持久化 bug**：原构造函数每次 `new` 都 `remove("json")`，用户在「应用限制」里
+  点选的档位重启即丢。改为一次性迁移标记（`v2_migrated`）。
+- **默认档位**：资金类 8 个 → 不可代操作；微信 / QQ / 支付宝 / 短信 → 写操作先问；
+  购物生活导航 7 个 → 可全自动。用户仍可在「应用限制」里逐项改回。
+- **`tests/AgentPolicyTest.java`**：93 条断言，接入 `make jvm`。
+
+### Fixed（真机验证抓到的两个 intent 缺陷，2026-10-30）
+
+- **`SET_ALARM` 权限缺失**：`AndroidManifest.xml` 少声明 `com.android.alarm.permission.SET_ALARM`
+  （normal 级、声明即授予），真机上 `startActivity` 直接被 `Permission Denial` 拒绝。
+  桌面单测与静态门禁都覆盖不到权限声明这类问题。
+- **事务动作被「必须离开本应用」的复验误判**：`skip_ui` 的闹钟/计时器落库时屏幕**完全没有变化**，
+  原先照搬 `setting` 的复验把它判成没生效，还把假警报回灌给模型。现改为：`intent` 不登记屏幕期望，
+  成功时记「事务回执」（`startActivity` 未抛异常 = 系统受理），`done` 时以回执作为完成证据；
+  回执只算最后一步，避免旧证据给后续 `done` 背书。
+
 ### Changed（Agent Lite 手机端适老化前端改版，2026-10-30）
 
 - **面向老年人与不便使用手机的人重做手机端 5 个页面**（主页 / 设置 / 登录 / 充值 / 语音召唤）：

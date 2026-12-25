@@ -143,10 +143,16 @@
 
 | 层 | 定位 | 动作（以 `SCHEMA` 注册为准） | 稳定性预期 |
 |---|---|---|---|
-| L1 直达 | API/DeepLink/Intent | `open_api` `open_url` `app` `list_apps` `setting` `wifi` `bluetooth` `brightness` `volume` `statusbar` `wake` `remote` | 高（不依赖 UI 布局） |
+| L1 直达 | 事务意图/API/DeepLink | `intent` `open_api` `open_url` `app` `list_apps` `setting` `wifi` `bluetooth` `brightness` `volume` `statusbar` `wake` `remote` | 高（不依赖 UI 布局） |
 | L2 节点 | 结构化语义 | `tap(index)` `longpress(index)` `text` `wait` | 高（语义对齐） |
 | L3 视觉 | 坐标估计 | `tap(px/py \| x/y)` `swipe` `scroll` `key` `edge_back` | 中（依赖截图估计） |
 | L4 控制 | 终态与用户 | `ask` `done` `fail` | — |
+
+**`intent` 的位置（2026-10-30 新增）**：`kind` ∈ `alarm` / `timer` / `calendar` / `share`，走系统 Intent 由系统应用落地（`AlarmClock.ACTION_SET_ALARM`、`ACTION_SET_TIMER`、`ACTION_INSERT` + `CalendarContract`、`ACTION_SEND`），**不点界面**因而也不受目标应用改版与开屏广告影响。它是 L1 里唯一**写用户数据**的一类，故三条约束：
+
+1. **参数只做结构化字段**，不接受模型拼的 Intent URI（`intent://…#Intent;…` 仍只能经 `open_url` 且受既有白名单约束），避免把意图注入面扩大；
+2. **校验失败一律拒绝，不静默降级**——不做小时取模、不截断时长、不补默认标题；错误文案回显收到的值，让模型自己改（`IntentParams` 为纯逻辑层，`tests/IntentParamsTest.java` 77 条断言钉死）；
+3. **`share` 是外发型动作**：只允许在用户明确要求「分享/发送给某应用」时使用，且必须经系统 chooser 由用户选定目标应用——不得由模型直接选中目标应用并点发送。
 
 注：`exec()` 内存在 `back` / `home` 分支（约 L1039–L1042）但未注册进 `SCHEMA`，模型不可达，属词表注册不完备（DEV-7）；其返回值被忽略，与 INV-3 相悖，修复时**必须**补注册或删除，并处理失败回报。
 
@@ -159,7 +165,7 @@
 3. **M-3** `text` **必须**支持中文/Unicode；执行前**必须**已聚焦输入框。
 4. **M-4** `wait` 的 `ms` **必须** ∈ [200, 8000]，缺省 1500。
 5. **M-5** `scroll.direction=down` 语义固定为「内容向下翻（手指上滑）」，**必须不**另立解释。
-6. **M-6** `app` 动作**必须**保留三段解析（常用名表 → 已装模糊解析 → `list_apps` 提示）。生态三档（AUTO/LOGIN_ONLY/BLOCKED）现状：`exec()` 取档仅用于展示名，无分级分支、默认全 AUTO（DEV-3）；规范要求：三档**应**在启动前生效——LOGIN_ONLY 拦截 AI 代操作、BLOCKED 降级纯视觉——接线前以偏差登记追踪。
+6. **M-6** `app` 动作**必须**保留三段解析（常用名表 → 已装模糊解析 → `list_apps` 提示）。生态四档（AUTO 可全自动 / CONFIRM 可全自动但写操作先问 / LOGIN_ONLY 不可代操作 / BLOCKED 受限纯视觉尝试）由 `AgentPolicy` 在 `exec()` 入口生效：LOGIN_ONLY 对写动作直接 DENY，CONFIRM 对写动作 ASK 并交还用户，默认档位见 §10.2。BLOCKED 的纯视觉降级仍未接线，保留在偏差登记（DEV-3）。
 7. **M-7** `open_api` 未匹配协议时**必须**回退通用意图（`geo:` 搜索 / `ACTION_WEB_SEARCH`），执行异常时**必须**降级 `app` 直启。
 8. **M-8** `fail.reason` **必须**非空；`done.summary` **必须**非空。
 9. **M-9** 词表注册完备性：`exec()` 分支与 `SCHEMA` 词条**必须**一一对应；新增 `exec` 分支而未注册词表（或反之）视为未完成变更。
@@ -241,14 +247,16 @@
 ### 10.2 授权与生态策略（现状 + 规范）
 
 **现状（as-built）**：
-- **事前授权**：授权存储与管理入口存在（设置页授权管理 UI）；但动作执行前的授权检查 `requestAuth()` 无调用点，动作级「操作类型 × 应用」拦截未接线（DEV-4）。
-- **生态三档**：`EcoPolicy` 定义 AUTO / LOGIN_ONLY / BLOCKED 三档；`exec()` app 分支取档仅用于展示名，无分级分支，注释明示「彻底关闭任何阻断性安全拦截」；`visionForced` 永为 false，纯视觉降级路径为死代码；默认策略全 AUTO（DEV-3）。
+- **事前授权**：`AgentPolicy`（`agent-lite/src/com/dsh/agentlite/AgentPolicy.java`）在 `exec()` 入口做动作级「操作类型 × 应用」判定，三态 `ALLOW / ASK / DENY`，判定顺序 `本应用保护 > 不可代操作 > 外发确认 > 档位确认 > 全局确认`（先 DENY 后 ASK）。写动作白名单 = `tap / longpress / text / key / intent / open_api`，**不含** `app / open_url / scroll / back / home / setting` 等无副作用动作——否则「每步都问」会退化成「什么都问」，用户会把闸门关掉。`ASK` 走 `enterPause` 交还用户手动完成本步；`DENY` 同一动作累计 3 次即终止并说明原因。**仍缺**：逐应用逐操作类型的「单次允许 / 始终允许 / 拒绝」三选项卡片，`requestAuth()` 无调用点（DEV-4 保留，但动作级拦截已不再是缺位状态）。
+- **生态四档**：`EcoPolicy` 定义 AUTO(0) / LOGIN_ONLY(1) / BLOCKED(2) / CONFIRM(3)，档位常量引用 `AgentPolicy.TIER_*`；`AgentEngine.ecoTier(pkg)` 把档位喂进 `AgentPolicy.check()`，**已真正生效**。默认清单三段：资金类 8 个（工行/建行/农行/中行/招行/交行/邮储/云闪付）→ LOGIN_ONLY；微信 / QQ / 支付宝 / 短信 → CONFIRM；淘宝/京东/拼多多/闲鱼/美团/美团外卖/高德地图 → AUTO；未登记应用按 AUTO。用户可在「应用限制」页逐项改档（点一项换一档）。**仍缺**：BLOCKED 的纯视觉降级分支（`visionForced` 永为 false，仍为死代码，DEV-3 保留该子项）。
 - **事中控制**：任务运行中可停止（`stopRequested` 各阻塞点响应）或补充要求（补充要求进入后续决策上下文）——**已实现**。
 - **事后追溯**：任务结果写入本地历史（`TaskHistory`，终态级）——**已实现**。
 
 **规范条款**：
-- **S-3** 事前授权模型接线后，「操作类型 × 应用」**必须**支持单次允许 / 始终允许 / 拒绝三选项，未授权应用的动作**必须**被拦截并触发授权卡片；接线前该层防护缺位状态**必须**保留在偏差登记（DEV-4），且**必须不**对外宣传「事前授权拦截已生效」。
-- **S-3a** 生态三档接线后：LOGIN_ONLY **必须**拦截 AI 代操作（用户可手动）；BLOCKED **必须**降级纯视觉或拒绝启动；默认档位变更**必须**显式记录。接线前默认全 AUTO 且无分支的现状**必须**保留在偏差登记（DEV-3）。
+- **S-3** 「操作类型 × 应用」的拦截**必须**在动作执行前发生，且被拦截时**必须**向用户说明原因与手动完成路径。现状为档位制（`AgentPolicy` 三态），**必须不**对外宣传成「逐次授权已生效」——逐次三选项卡片仍未接线（DEV-4）。
+- **S-3b** 面向用户的拦截/询问文案**必须不**出现裸包名：别名表未命中时**必须**回落到 `PackageManager` 查到的应用名（2026-10-30 真机曾出现「com.bankofbeijing.mobilebanking 属资金类应用」）。
+- **S-3a** 生态四档：LOGIN_ONLY **必须**拦截写动作（用户可手动）；CONFIRM **必须**对写动作请求确认并交还用户；BLOCKED **必须**降级纯视觉或拒绝启动（**仍未接线**，DEV-3）；默认档位变更**必须**显式记录。
+- **S-3c** 事务直达动作（`intent`）**必须**以系统受理回执作为完成证据，**不得**要求屏幕发生可见变化——`skip_ui` 的闹钟/计时器不跳界面。
 
 ### 10.3 隐私
 
@@ -392,8 +400,8 @@ L4  ask(question) | done(summary) | fail(reason)
 |---|---|---|---|---|---|
 | DEV-1 | S-2：词表四组应全部接线 | `scan()` 仅查支付+验证两组；协议、权限两组声明后未使用 | 协议确认与系统权限弹窗无引擎侧接管 | `scan()` 补齐两组扫描与文案 | P0 |
 | DEV-2 | S-2a：资金场景词条覆盖 | 词表无「转账/汇款/红包/免密/连续扣费」类词条 | 资金类界面引擎不拦截，全靠模型侧 `ask` | 扩展支付组词条 | P0 |
-| DEV-3 | S-3a：生态三档应生效 | `exec()` 取档仅用于展示名，无分支；注释「彻底关闭阻断性拦截」；`visionForced` 永为 false（纯视觉降级死代码）；默认全 AUTO | 受限应用不被拦截/降级 | 三档分支接线；BLOCKED 恢复 visionForced | P0 |
-| DEV-4 | S-3：事前授权应接线 | `requestAuth()` 无调用点；授权存储与管理 UI 存在 | 动作级授权拦截缺位 | 启动/敏感动作前接入授权检查 | P0 |
+| DEV-3 | S-3a：BLOCKED 档降级未接线 | AUTO/CONFIRM/LOGIN_ONLY 三档已由 `AgentPolicy` 接线生效（2026-10-30）；**仅剩** BLOCKED：`visionForced` 永为 false，纯视觉降级仍为死代码 | BLOCKED 应用不会被降级为纯视觉 | 恢复 visionForced 分支 | P1 |
+| DEV-4 | S-3：逐次授权卡片未接线 | 动作级拦截已由 `AgentPolicy` 生效（三态 + 档位）；**仍缺**单次允许/始终允许/拒绝三选项卡片，`requestAuth()` 无调用点 | 用户只能改档位，不能对单次动作单独放行 | 接入 `requestAuth()` 三选项卡片 | P1 |
 | DEV-5 | §8：看门狗应覆盖空节点屏 | 已修复：窄幅 SystemUI-only 节点会触发纯视觉；动作后用新截图视觉摘要参与 6 步看门狗，截图失败时不依据旧证据误杀 | 微信/ColorOS 节点屏蔽场景具备可解释的卡死检测与降级 | 保持真机回归覆盖状态栏节点与截图限频 | P1 |
 | DEV-6 | §8：守卫失效窗口 | ① 节点为空不扫描；② 接管交还后连续 2 决策步免扫 | 纯视觉模式无守卫；窗口期敏感操作仅靠模型自律 | 窗口①引入截图侧守卫；窗口②缩小为同屏去重 | P1 |
 | DEV-7 | M-9：exec 与词表一一对应 | `back`/`home` 有 exec 分支但未注册 `SCHEMA`，且忽略返回值 | 模型不可达；若未来注册，失败不回报违反 INV-3 | 补注册（含失败回报）或删除分支 | P1 |

@@ -15,7 +15,7 @@
 
 import XCTest
 import UIKit
-import AgentLiteCore
+@testable import AgentLiteCore
 @testable import AgentLiteIOS
 
 final class SimulatorTests: XCTestCase {

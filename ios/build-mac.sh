@@ -64,8 +64,12 @@ IOS_SDK="$(xcrun --sdk iphoneos --show-sdk-path 2>/dev/null || true)"
 if [ -n "$IOS_SDK" ]; then
   # 只编核心库（--target AgentLiteCore）：CLI 是 macOS 用的命令行外壳，
   # 链进 iOS 目标没有意义，反而会触发 sysroot 相关的链接告警、掩盖真正的编译错误。
+  # 判定用**退出码**，不用 grep 输出字符串：SwiftPM 的成功横幅随版本变过
+  # （旧版 "Build of target: 'AgentLiteCore' complete" → Xcode 27.2 的 "Build complete!"），
+  # 字符串匹配会随工具链升级静默变红，把真实编译错误淹没成噪声。
   IOS_BUILD_OUT="$(swift build --target AgentLiteCore --triple arm64-apple-ios16.0 --sdk "$IOS_SDK" --scratch-path .build/ios-check 2>&1)"
-  if printf '%s' "$IOS_BUILD_OUT" | grep -qE "Build of target: 'AgentLiteCore' complete"; then
+  IOS_BUILD_RC=$?
+  if [ "$IOS_BUILD_RC" -eq 0 ]; then
     ok "iOS 目标（arm64-apple-ios16.0）编译通过"
   else
     bad "iOS 目标编译失败 —— 核心库引入了仅 macOS 可用的 API？"
@@ -78,16 +82,12 @@ fi
 say ""
 
 # ---------- 3. 离线单测（密码学交叉验证 + 协议 + 红线） ----------
-say "[3/5] 离线测试（CryptoTests + ProtocolTests）"
-OFFLINE_OUT="$(swift test --filter 'CryptoTests|ProtocolTests' 2>&1)"
-if printf '%s' "$OFFLINE_OUT" | grep -qE "Executed [0-9]+ tests, with 0 failures"; then
-  # 取最后一个 "Executed N tests" —— SwiftPM 会为每个 suite 各打一行，
-  # 第一行只是第一个 suite，用它会把总数报小。
-  N=$(printf '%s' "$OFFLINE_OUT" | grep -oE "Executed [0-9]+ tests" | tail -1 | grep -oE "[0-9]+")
-  ok "离线测试全绿（$N 项）"
+# 只按进程状态判断成败，保留完整测试日志，避免某个通过的套件掩盖后续失败。
+say "[3/5] 离线测试（排除 EndToEndTests）"
+if swift test --skip EndToEndTests; then
+  ok "离线测试通过"
 else
-  bad "离线测试有失败"
-  printf '%s\n' "$OFFLINE_OUT" | grep -E "error:" | head -10
+  bad "离线测试失败"
 fi
 say ""
 
@@ -102,14 +102,10 @@ else
     bad "服务端不可达: $SERVER_BASE（先按手册 §8.1 起本地服务端）"
   else
     ok "服务端可达: $SERVER_BASE"
-    E2E_OUT="$(AGENTLITE_E2E_BASE="$SERVER_BASE" AGENTLITE_E2E_CERT="$SERVER_CERT" \
-               swift test --filter EndToEndTests 2>&1)"
-    if printf '%s' "$E2E_OUT" | grep -qE "Executed [0-9]+ tests, with 0 failures"; then
-      N=$(printf '%s' "$E2E_OUT" | grep -oE "Executed [0-9]+ tests" | tail -1 | grep -oE "[0-9]+")
-      ok "端到端全绿（$N 项，真连服务端）"
+    if AGENTLITE_E2E_BASE="$SERVER_BASE" AGENTLITE_E2E_CERT="$SERVER_CERT" swift test --filter EndToEndTests; then
+      ok "端到端测试通过"
     else
-      bad "端到端有失败"
-      printf '%s\n' "$E2E_OUT" | grep -E "error:" | head -10
+      bad "端到端测试失败"
     fi
   fi
 fi
@@ -132,12 +128,13 @@ else
   # 证书资源是构建输入（证书 pin 的前提），先生成
   bash "$ROOT/ios/App/scripts/prepare-resources.sh" >/dev/null 2>&1     && ok "证书资源就绪" || bad "证书资源生成失败"
 
-  # 选一个可用运行时：优先挑已启动的，否则挑第一个可用 iPhone。
+  # 仅使用已启动的 iOS 模拟器。
   # 为什么不是写死机型：不同机器装的运行时/机型不同，写死必然在别人的机器上失败。
   SIM_ID="$(xcrun simctl list devices booted -j 2>/dev/null | python3 -c "
 import json,sys
 d=json.load(sys.stdin)
 for rt, devs in d.get('devices', {}).items():
+    if 'iOS-' not in rt: continue
     for x in devs:
         if x.get('state') == 'Booted':
             print(x['udid']); raise SystemExit
@@ -145,21 +142,20 @@ for rt, devs in d.get('devices', {}).items():
 
   RUNTIME_OK=$(xcrun simctl list runtimes 2>/dev/null | grep -c "iOS " || true)
   if [ -z "$SIM_ID" ]; then
-    say "  · 没有已启动的模拟器（xcodebuild 需要匹配的运行时；可先 xcrun simctl boot <设备>）"
+    bad "没有已启动的模拟器（xcodebuild 需要匹配的运行时；可先 xcrun simctl boot <设备>）"
     say "  · 已安装运行时数：$RUNTIME_OK"
     say "  · 提示：Xcode 的 SDK 版本与模拟器运行时版本需匹配，否则 destination 不可用"
   else
     ok "使用模拟器: $SIM_ID"
     if command -v xcodebuild >/dev/null 2>&1; then
-      SIM_OUT="$(cd "$ROOT/ios/App" && xcodebuild -project AgentLiteIOS.xcodeproj -scheme AgentLiteIOS \
-                  -destination "id=$SIM_ID" -configuration Debug test 2>&1)"
-      if printf '%s' "$SIM_OUT" | grep -qE "\*\* TEST SUCCEEDED \*\*"; then
-        N=$(printf '%s' "$SIM_OUT" | grep -oE "Executed [0-9]+ test" | tail -1 | grep -oE "[0-9]+")
-        ok "模拟器测试通过（${N:-?} 项，iOS 运行时）"
+      if (cd "$ROOT/ios/App" && xcodebuild -project AgentLiteIOS.xcodeproj -scheme AgentLiteIOS \
+            -destination "id=$SIM_ID" -configuration Debug test); then
+        ok "模拟器测试通过"
       else
         bad "模拟器测试失败"
-        printf '%s\n' "$SIM_OUT" | grep -E "error:|failed|Testing failed" | head -10
       fi
+    else
+      bad "未找到 xcodebuild"
     fi
   fi
 fi

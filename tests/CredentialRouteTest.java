@@ -7,6 +7,7 @@ import java.lang.reflect.*;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
+import java.util.concurrent.*;
 
 /** 对实际 Prefs / LlmClient 及主页方法做行为回归；不运行 Android UI 或真实网络。 */
 public final class CredentialRouteTest {
@@ -15,6 +16,8 @@ public final class CredentialRouteTest {
     private static final String ACCOUNT_TOKEN = "fixture-account-token-not-a-secret";
     private static final List<FakeConnection> requests = new ArrayList<>();
     private static int responseCode = 200;
+    private static volatile CountDownLatch reading;
+    private static final CountDownLatch releaseRead = new CountDownLatch(1);
 
     private static final class Fixture {
         final Context ctx = new Context();
@@ -39,7 +42,14 @@ public final class CredentialRouteTest {
             if (CredentialRouteTest.responseCode == -1) throw new IOException("固定离线故障");
             return new ByteArrayOutputStream();
         }
-        @Override public int getResponseCode() { return CredentialRouteTest.responseCode; }
+        @Override public int getResponseCode() {
+            if (reading != null) {
+                reading.countDown();
+                try { releaseRead.await(3, TimeUnit.SECONDS); }
+                catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+            }
+            return CredentialRouteTest.responseCode;
+        }
         @Override public InputStream getInputStream() {
             return new ByteArrayInputStream("{}".getBytes(StandardCharsets.UTF_8));
         }
@@ -216,6 +226,41 @@ public final class CredentialRouteTest {
         requests.clear(); c.cancel();
         check("取消不发请求且不回退", post(c) instanceof LlmClient.CancelledException
                 && requests.isEmpty() && !c.onFallback());
+        // 等待进入实际网络读或 429 退避，再停止，不依赖固定 sleep 猜测执行进度。
+        for (boolean backoff : new boolean[]{true, false}) {
+            responseCode = backoff ? 429 : 200;
+            reading = backoff ? null : new CountDownLatch(1);
+            LlmClient client = LlmClient.forPrefs(f.ctx, f.p, f.p.model());
+            FutureTask<Boolean> call = new FutureTask<>(() -> {
+                try { client.chat(new org.json.JSONArray()); return false; }
+                catch (LlmClient.CancelledException stopped) { return true; }
+            });
+            Thread worker = new Thread(call);
+            worker.setDaemon(true);
+            worker.start();
+            try {
+                if (backoff) {
+                    long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
+                    while (!call.isDone() && System.nanoTime() < deadline &&
+                            Arrays.stream(worker.getStackTrace()).noneMatch(e ->
+                                e.getMethodName().equals("sleep") || e.getMethodName().equals("await"))) {
+                        Thread.sleep(2);
+                    }
+                    check("进入 429 退避", !call.isDone() && System.nanoTime() < deadline);
+                } else {
+                    check("进入网络读取", reading.await(3, TimeUnit.SECONDS));
+                }
+                long start = System.nanoTime();
+                client.cancel();
+                check("停止打断" + (backoff ? "退避" : "网络等待"), call.get(1, TimeUnit.SECONDS));
+                System.out.println("cancel_us=" + (System.nanoTime()-start)/1000);
+            } catch (TimeoutException timeout) {
+                check("停止未在一秒内返回", false);
+            } finally {
+                worker.interrupt();
+                if (!backoff) releaseRead.countDown();
+            }
+        }
         check("日志不泄漏固定测试凭据", android.util.Log.messages.stream()
                 .noneMatch(s -> s.contains(OWN_KEY) || s.contains(ACCOUNT_TOKEN)));
         System.out.println("凭据行为回归：" + passed + " 通过 / " + failed + " 失败；网络连接均为 JVM 内存替身");

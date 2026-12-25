@@ -115,7 +115,9 @@ check("FM-2", "存在关闭通道（关掉即回到每次都重新规划）",
 done_block = ""
 i = engine.find('if ("done".equals(kind))')
 if i >= 0:
-    done_block = engine[i:i + 2600]
+    # 窗口要包住「完成证据定级 → 追问/降级 → 写库」整段。done 分支每次加内容都得跟着放宽，
+    # 否则会误报「没有调用 FlowMemory.commit」（2026-10-30 加事务回执判定时被挤出过一次）。
+    done_block = engine[i:i + 3800]
 check("FM-3", "入库点只在终态 done（失败路径不得被当成成功经验）",
       "FlowMemory.commit(" in done_block,
       "done 分支里没有调用 FlowMemory.commit" if i >= 0 else "找不到 done 分支")

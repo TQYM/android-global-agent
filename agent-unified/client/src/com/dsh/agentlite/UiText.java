@@ -113,6 +113,7 @@ public final class UiText {
         if (raw.startsWith("open_api 降级")) return "改用应用直启（API 直达不可用）";
         if (raw.startsWith("open_api")) return "调用应用直达能力";
         if (raw.startsWith("open_url")) return "打开直达链接";
+        if (raw.startsWith("intent")) return "由系统应用直接完成";
         if (raw.startsWith("tap#")) return "点击界面元素";
         if (raw.startsWith("tap")) return "点击目标位置";
         if (raw.startsWith("longpress")) return "长按界面元素";

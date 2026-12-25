@@ -21,11 +21,11 @@
     </style>
 
     <!--
-      适老化主题（手机形态）：浅色高对比、系统对话框同为浅色。
+      适老化主题（手机形态）：深色高对比、系统对话框同为深色。
       手表形态仍用上面的深色 Theme.AgentLite —— 由 ElderUi.applyTheme() 在 setContentView 前切换，
       清单里的主题声明不变，所以手表与悬浮层的观感零改动。
     -->
-    <style name="Theme.AgentLite.Elder" parent="@android:style/Theme.Material.Light.NoActionBar">
+    <style name="Theme.AgentLite.Elder" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/elder_bg</item>
         <item name="android:colorBackground">@color/elder_bg</item>
         <item name="android:colorPrimary">@color/elder_primary</item>
@@ -36,8 +36,8 @@
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowDrawsSystemBarBackgrounds">true</item>
-        <item name="android:windowLightStatusBar">true</item>
-        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
 
         <item name="android:textColorPrimary">@color/elder_text</item>
         <item name="android:textColorSecondary">@color/elder_text_2</item>
@@ -45,11 +45,12 @@
         <item name="android:alertDialogTheme">@style/Theme.AgentLite.Elder.Dialog</item>
     </style>
 
-    <style name="Theme.AgentLite.Elder.Dialog" parent="@android:style/Theme.Material.Light.Dialog.Alert">
+    <style name="Theme.AgentLite.Elder.Dialog" parent="@android:style/Theme.Material.Dialog.Alert">
         <item name="android:colorAccent">@color/elder_primary</item>
         <item name="android:colorPrimary">@color/elder_primary</item>
         <item name="android:textColorPrimary">@color/elder_text</item>
         <item name="android:textColorSecondary">@color/elder_text_2</item>
+        <item name="android:colorBackground">@color/elder_card</item>
         <!-- 不覆盖 windowBackground：平台对话框背景是带四周留白的 inset drawable，换成普通形状会贴边 -->
     </style>
 
@@ -104,32 +105,65 @@
     </style>
     <style name="Elder.Button.Primary">
         <item name="android:background">@drawable/btn_elder_primary</item>
-        <item name="android:textColor">@color/elder_on_primary</item>
-        <item name="android:drawableTint">@color/elder_on_primary</item>
+        <!-- 走 state list：禁用时转 elder_disabled_text（见 res/color/elder_on_primary_state.xml） -->
+        <item name="android:textColor">@color/elder_on_primary_state</item>
+        <item name="android:drawableTint">@color/elder_on_primary_state</item>
     </style>
     <style name="Elder.Button.Secondary">
         <item name="android:background">@drawable/btn_elder_secondary</item>
-        <item name="android:textColor">@color/elder_primary</item>
-        <item name="android:drawableTint">@color/elder_primary</item>
+        <item name="android:textColor">@color/elder_primary_state</item>
+        <item name="android:drawableTint">@color/elder_primary_state</item>
     </style>
     <style name="Elder.Button.Danger">
         <item name="android:background">@drawable/btn_elder_danger</item>
-        <item name="android:textColor">@color/elder_on_primary</item>
-        <item name="android:drawableTint">@color/elder_on_primary</item>
+        <item name="android:textColor">@color/elder_on_primary_state</item>
+        <item name="android:drawableTint">@color/elder_on_primary_state</item>
     </style>
-    <!-- 功能入口块：左图标 + 两行字（标题 + 一句话说明），整块可点 -->
-    <style name="Elder.Button.Tile">
+    <!--
+      功能入口块：一个容器 + 图标 + 标题 + 说明。
+      原先是一个 Button 里用 \n 硬换行伪造两行层级（标题与说明同为 20sp、同字重），
+      现在拆成结构：容器可点，内部标题 24sp 加粗、说明 20sp 次要色，三重层级（字号 / 字重 / 颜色）。
+
+      内部三个子样式显式 parent="@style/Elder.Text"，**断开点号隐式继承**——
+      否则子控件会连带继承容器的 background / padding / clickable / minHeight。
+    -->
+    <style name="Elder.Tile">
         <item name="android:background">@drawable/btn_elder_tile</item>
-        <item name="android:textColor">@color/elder_text</item>
-        <item name="android:drawableTint">@color/elder_primary</item>
-        <item name="android:gravity">start|center_vertical</item>
-        <item name="android:textStyle">normal</item>
-        <item name="android:textSize">@dimen/elder_text_body</item>
-        <item name="android:minHeight">88dp</item>
+        <item name="android:orientation">horizontal</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+        <item name="android:minHeight">@dimen/elder_touch_tile</item>
         <item name="android:paddingLeft">@dimen/elder_card_padding</item>
         <item name="android:paddingRight">@dimen/elder_card_padding</item>
-        <item name="android:drawablePadding">@dimen/elder_gap</item>
+        <item name="android:paddingTop">@dimen/elder_gap</item>
+        <item name="android:paddingBottom">@dimen/elder_gap</item>
         <item name="android:layout_marginTop">@dimen/elder_gap_s</item>
+    </style>
+    <!--
+      图标：容器垂直居中，不再随说明折行数上下漂移；纯装饰，不占无障碍焦点。
+      parent="@style/Elder"（空根）**必须显式写**：点号命名的样式会隐式继承上一级，
+      不写就会连带拿到容器的 background / padding / clickable / minHeight。
+      tint 收在样式里，五个入口块不必各自重复。
+    -->
+    <style name="Elder.Tile.Icon" parent="@style/Elder">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginRight">@dimen/elder_gap</item>
+        <item name="android:tint">@color/elder_primary</item>
+        <item name="android:contentDescription">@null</item>
+        <item name="android:importantForAccessibility">no</item>
+    </style>
+    <style name="Elder.Tile.Title" parent="@style/Elder.Text">
+        <item name="android:textSize">@dimen/elder_text_section</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+    <!-- minLines=2：四块说明字数不一（11~13 字），统一占两行高，四块严格等高；
+         不设 maxLines / ellipsize —— 系统字体放大后说明继续折行、容器长高，不裁字。 -->
+    <style name="Elder.Tile.Desc" parent="@style/Elder.Text">
+        <item name="android:textColor">@color/elder_text_2</item>
+        <item name="android:textSize">@dimen/elder_text_body</item>
+        <item name="android:minLines">2</item>
     </style>
 
     <style name="Elder.Input">

@@ -30,12 +30,12 @@ import java.util.Set;
 public final class ActionSchema {
 
     /** 词表版本。改动作集合/字段语义必须递增（两端与排障靠它对版本）。 */
-    public static final String SCHEMA_VERSION = "2026-10-10.1";
+    public static final String SCHEMA_VERSION = "2026-10-30.1";
 
     /** 执行型动作：由 {@code AgentEngine.exec()} 实现，必须有对应的 case 分支。 */
     public static final Set<String> EXEC_ACTIONS = unmodifiable(
-            // 直达层：API / DeepLink / 设置 / 应用
-            "open_api", "open_url", "setting", "app", "list_apps", "remote",
+            // 直达层：事务意图 / API / DeepLink / 设置 / 应用
+            "intent", "open_api", "open_url", "setting", "app", "list_apps", "remote",
             "wifi", "bluetooth", "brightness", "volume", "statusbar", "wake",
             // 界面层：节点优先，坐标兜底
             "tap", "longpress", "swipe", "scroll", "key", "edge_back", "back", "home",

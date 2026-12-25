@@ -44,7 +44,7 @@ public class SettingsActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        ElderUi.applyTheme(this);   // 手机：浅色大字主题（须在 setContentView 之前）
+        ElderUi.applyTheme(this);   // 手机：深色大字主题（须在 setContentView 之前）
         setContentView(R.layout.activity_settings);
         prefs = new Prefs(this);
 
@@ -67,11 +67,16 @@ public class SettingsActivity extends Activity {
     /** 高级设置（模型 / 用量 / 屏幕适配 / 同步）收起与展开。 */
     private void setAdvancedVisible(boolean show) {
         android.view.View group = findViewById(R.id.advancedGroup);
-        Button toggle = findViewById(R.id.btnAdvanced);
-        if (group == null || toggle == null) return;
+        android.view.View toggle = findViewById(R.id.btnAdvanced);
+        TextView title = findViewById(R.id.tvAdvancedTitle);
+        if (group == null || toggle == null || title == null) return;
         group.setVisibility(show ? android.view.View.VISIBLE : android.view.View.GONE);
-        toggle.setText(show ? "高级设置（点这里收起）\n一般不用改，可以请家人帮忙"
-                : "高级设置（点开）\n一般不用改，可以请家人帮忙");
+        // 入口块拆成结构后，开关状态只改内部标题（24sp 加粗那行），说明行不动。
+        String state = show ? "高级设置（点这里收起）" : "高级设置（点开）";
+        title.setText(state);
+        // 读屏靠容器的 contentDescription 一次读完「标题。说明」，必须跟着状态一起改，
+        // 否则展开后读屏仍念「点开」，与画面不符。
+        toggle.setContentDescription(state + "。一般不用改，可以请家人帮忙");
     }
 
     private void bind() {

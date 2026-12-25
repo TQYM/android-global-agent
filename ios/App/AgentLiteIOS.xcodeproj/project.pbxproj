@@ -32,6 +32,7 @@ F8F602D3292062D8368FB9D0 /* AgentLiteCore in Frameworks */ = {isa = PBXBuildFile
 04073D864CABF672AB0FE8AA /* LocalActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalActions.swift; sourceTree = "<group>"; };
 24A0BA8B23A6F4F7CA352124 /* AccountView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountView.swift; sourceTree = "<group>"; };
 3E6415BF44E4601EE3B51711 /* RemoteView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteView.swift; sourceTree = "<group>"; };
+5DBBF023DD4CC9A96D781B48 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 7CCF1D5E3CB31F2C85E56877 /* AgentLiteIOSApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentLiteIOSApp.swift; sourceTree = "<group>"; };
 7FC809E969B3E1D0B0CF82D1 /* server.crt */ = {isa = PBXFileReference; lastKnownFileType = text; path = server.crt; sourceTree = "<group>"; };
 86A8BEB7F3F77E3F55345583 /* SimulatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SimulatorTests.swift; sourceTree = "<group>"; };
@@ -110,6 +111,7 @@ F49A65039C4050C27536EFDD /* AgentLiteIOS */ = {
 				F743304A6A768F0F2E3F1294 /* AppModel.swift */,
 				04073D864CABF672AB0FE8AA /* LocalActions.swift */,
 				0226FB575CA904AD2D9D1527 /* BackgroundRefresh.swift */,
+				5DBBF023DD4CC9A96D781B48 /* Info.plist */,
 			);
 			path = AgentLiteIOS;
 			sourceTree = "<group>";
@@ -264,6 +266,7 @@ F31108F6184E4701BA0E44D5 /* Sources */ = {
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "AgentLiteIOS/Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "AgentLite";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "用于在同账号设备之间直接同步数据，数据不经过服务器。";
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -307,6 +310,7 @@ F31108F6184E4701BA0E44D5 /* Sources */ = {
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "AgentLiteIOS/Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "AgentLite";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "用于在同账号设备之间直接同步数据，数据不经过服务器。";
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;

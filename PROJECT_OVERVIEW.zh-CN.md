@@ -2744,3 +2744,183 @@ adb shell "rm /sdcard/Android/data/com.dsh.agentlite/files/project_progress.txt"
 - 19:44 还原用户态：端点回 https://api.deepseek.com/v1、密钥清空、额度来源切回账号额度、无障碍切回 hello.litiaotiao.app、`adb reverse --remove-all`（源:本轮操作）
 - 19:44 遗留：手机切 WiFi 后无线调试换到 192.168.5.3:44621（mDNS 自适应）；未登录时每次冷启动都先落登录页，老人要多点一次「返回」，建议改为仅首启进登录页（源:本轮操作）
 - 19:45 终态: done（主链路与凭据路由真机通过；发现的 2 个 UX 项已记录，未改代码）
+
+### 2026-10-30 20:04 +08 · 项目:repo · 会话:local · 横向对比 dsh-Go 并拉取本地
+- 19:2x 浅克隆外部项目 `ccch1mneyyy/dsh-Go` 到 `/Users/tqym_16/Desktop/个人项目/dsh-Go`（`--depth 50`，4257 文件，8 条公开提交，AGPL-3.0，v1.0.2）并量化采集；两个只读 subagent 分头深挖 dsh-Go 架构与本仓库架构（源:命令:git clone；subagent 审计）
+- 19:5x 产出 `docs/COMPARISON_2026-10-30_dsh-go.zh-CN.md`（249 行 8 节：结论/定位/量化/架构/手机操控子域/工程化/商业/可借鉴 7 条+结论），全部数据可从源码核对（源:文件:docs/COMPARISON_2026-10-30_dsh-go.zh-CN.md）
+- 20:0x 校正初稿 12 处数据：本项目 APK 为 agent-lite 19 MB（whisper ASR 16.6 MB）/ agent-client 65 KB（初稿误写 0.2 MB）；文件数 578、贡献者 5、185 提交；动作词表 25 条（22 执行+3 终态）；测试 79 项；dsh-Go 全仓 Dart 480,168 行 / Kotlin 38,195 行、patches 11 个（源:命令:find/wc/grep 实测）
+- 20:0x 关键判断：非竞品关系（它=手机装通用 agent 框架，我们=专用手机操作 agent），重叠区仅手机操控，最大架构鸿沟是**它用 MCP 13 工具、我们用 JSON 动作词表**；反向发现它有 Shizuku/自连 ADB 中间态提权而我们是二元（无障碍/root）空白（源:subagent 只读审计；文件:app/android/app/src/main/AndroidManifest.xml:26）
+- 20:04 终态: done（克隆 + 对比报告落盘；未改任何生产代码，报告为 docs/ 共享资产新增）
+
+### 2026-10-30 20:15 +08 · 项目:agent-lite · 会话:local · 抄 dsh-Go 之 intent 事务层（闹钟/计时/日程/分享）
+
+- 20:0x 新建 `agent-lite/src/com/dsh/agentlite/IntentParams.java`（纯逻辑层，零 android/org.json 依赖）：`Kind{alarm,timer,calendar,share,unknown}` + 不可变 `Plan` + 4 个校验工厂 + `toCalendarDay`（1=周一…7=周日 → Calendar 常量，写错会「早响一天」）；上限 timer 24h、share 10000 字，越界一律 `error` 不做截断/取模（源:文件:agent-lite/src/com/dsh/agentlite/IntentParams.java）
+- 20:1x `ActionSchema` 登记第 23 个执行动作 `intent`，`SCHEMA_VERSION` → `2026-10-30.1`；`AgentEngine.exec()` 加 `case "intent"`（L2340）：ALARM/DID=`AlarmClock.ACTION_SET_ALARM`+EXTRA_DAYS、TIMER=`ACTION_SET_TIMER`（强制 skip_ui）、CALENDAR=`ACTION_INSERT`+`CalendarContract` 预填（不申请 WRITE_CALENDAR）、SHARE=`ACTION_SEND`+`createChooser`；expectPkg 沿用 setting 的「离开本应用即可」（源:文件:agent-lite/src/com/dsh/agentlite/AgentEngine.java#L2340）
+- 20:1x 提示词加 4 行 intent 示例（L380–383）；`share` 明确限定「仅当用户明确要求分享时使用」（源:文件:agent-lite/src/com/dsh/agentlite/AgentEngine.java#L380）
+- 20:1x 新增 `tests/IntentParamsTest.java`（77 断言）并接入 `make jvm` 首段；重点钉死 day 映射与边界值（hour 24 / minute 60 / days 8 / timer 0 与 86401 / minutes 1441 / 空 title / 超长分享）（源:文件:tests/IntentParamsTest.java）
+- 20:1x 文档同步：`docs/INTERACTION_LOGIC_SPEC.zh-CN.md` §5.1 把 intent 列入 L1 并补三条约束（只收结构化字段不收 Intent URI / 拒绝不降级 / share 是外发型动作）；`CHANGELOG.md` 加 Added 段（源:文件:docs/INTERACTION_LOGIC_SPEC.zh-CN.md；文件:CHANGELOG.md）
+- 20:15 验证：`make jvm` 全绿（intent 77/0 + 其余各段 18/0 等）；`tests/action_schema_guard.py` 14 通过/1 警告/0 失败（A1 提示词动作 26 个、A2 23 个执行动作都有分支；唯一 warn 是 agent-client 缺 intent，属「冻结维护」预期差异）；`build-mac.sh` 产出 agent-lite.apk 19,629,160 字节 exit=0（源:命令:make jvm；python3 tests/action_schema_guard.py；bash build-mac.sh）
+- 20:15 终态: done（intent 事务层落地并通过桌面回归+词表门禁+APK 编译；真机未验，闹钟/日历需实机确认系统应用是否直落或停在确认页）
+
+### 2026-10-30 21:20 +08 · 项目:agent-lite · 会话:local · 抄 dsh-Go 之策略闸门（AgentPolicy + 应用档位真正生效）与真机验证
+
+- 20:2x 新建 `agent-lite/src/com/dsh/agentlite/AgentPolicy.java`（纯逻辑，零 android/org.json）：三态 `ALLOW/ASK/DENY` + `Verdict{mode,rule,reason}` + `Config`；判定顺序 `self_protect > tier_login_only > external_share > tier_confirm > ask_all > allow`（先 DENY 后 ASK，让「既不可代操作又需确认」落到更严一档）；`isWriteAction` 只认 `tap/longpress/text/key/intent/open_api`，**刻意不含** `app/open_url/scroll/back/home/setting` 等无副作用动作——算进来会让「每步都问」退化成「什么都问」，用户三分钟就关闸（源:文件:agent-lite/src/com/dsh/agentlite/AgentPolicy.java）
+- 20:3x **发现真缺口**：`AgentEngine.java:2351` 的 `app` 分支只取 `EcoPolicy.Entry.name` 做文案，`tier` 从未参与任何判定——「应用限制」页有 UI、有数据、没人执行（与 DEV-4「事前授权未接线」同类）。决策：AgentPolicy 只做判定纯函数（吃 tier 整数），应用档位仍归 EcoPolicy，避免重复数据源（源:文件:agent-lite/src/com/dsh/agentlite/AgentEngine.java#L2351）
+- 20:3x `EcoPolicy` 三档→四档并接线：新增 `CONFIRM=3`（可全自动·写操作先问）；**修持久化 bug**——原构造函数每次 `new` 都 `remove("json")`，用户点选的档位重启即丢，改为一次性迁移标记 `v2_migrated`；默认清单三段：资金类 8 个→LOGIN_ONLY、微信/QQ/支付宝/短信→CONFIRM、购物生活导航 7 个→AUTO（源:文件:agent-lite/src/com/dsh/agentlite/EcoPolicy.java）
+- 20:3x `AgentEngine` 接线：`ecoTier(pkg)` 把档位喂进 `check()`；`ASK` → `enterPause` 交还用户手动完成本步，`DENY` → 同动作累计 3 次终止；新增 `tests/AgentPolicyTest.java` 87→93 断言并接入 `make jvm`（源:文件:agent-lite/src/com/dsh/agentlite/AgentEngine.java；文件:tests/AgentPolicyTest.java）
+- 20:4x **真机第一跑抓到权限缺失**：`执行 intent 失败：启动失败: Permission Denial: ... requires com.android.alarm.permission.SET_ALARM`——Manifest 少声明该 normal 级权限，桌面单测与静态门禁都覆盖不到。补 `<uses-permission android:name="com.android.alarm.permission.SET_ALARM"/>` 后 `dumpsys package | grep SET_ALARM` → `granted=true`（源:文件:agent-lite/AndroidManifest.xml；命令:adb logcat）
+- 20:5x **真机第二跑抓到复验误判**：闹钟确实建成（`dumpsys alarm` 有 `RTC_WAKEUP ... com.coloros.alarmclock`），但日志报「完成复验未通过：上一步似乎没有生效：当前仍停留在助手自己的界面」——`case "intent"` 照搬 `setting` 的 `expectPkg=""`（=必须离开本应用），而 skip_ui 的闹钟/计时器**屏幕完全不变化**。改为不登记屏幕期望 + 新增 `txnProof` 事务回执，`done` 时 `DONE_UNPROVEN && txnProof != null → DONE_PROVEN`，回执只算最后一步（源:文件:agent-lite/src/com/dsh/agentlite/AgentEngine.java）
+- 20:5x **真机第三跑抓到裸包名**：`策略拒绝（tier_login_only）：「com.bankofbeijing.mobilebanking」属资金/高风险类应用…`。`AgentPolicy.check` 加六参重载收 `Function<String,String> namer`，`AgentEngine.appLabelOf()` 走 `APP_NAMES` 反查 + `PackageManager.getApplicationLabel`；重装后同一场景显示「北京银行」（源:文件:agent-lite/src/com/dsh/agentlite/AgentPolicy.java；文件:agent-lite/src/com/dsh/agentlite/AgentEngine.java）
+- 21:0x 真机 6 场景全部通过：alarm（7:30 工作日，`dumpsys alarm` 出现 2026-11-02 07:30 → day 映射正确）、timer（`ELAPSED_WAKEUP ... TIMER.ALERT` + 倒计时）、share（被 `external_share` 确认拦截，预期设计）、self_protect（拒绝改自身设置）、tier_login_only（北京银行拒绝）、tier_confirm（微信 tap 前请求确认并交还用户）。badkind 未上真机（参数错误已由桌面 77 断言覆盖）（源:命令:adb shell tail /sdcard/eng.log）
+- 21:1x 门禁修复：`make ui` 报 `FAIL [FM-3] done 分支里没有调用 FlowMemory.commit`——`tests/flow_memory_guard.py:121` 的 `engine[i:i+2600]` 窗口被新增 txnProof 判定挤出，放宽到 3800 并注明「done 分支每次加内容都得跟着放宽」；`make check` → **全部免设备检查通过 ✅**（源:文件:tests/flow_memory_guard.py；命令:make check）
+- 21:1x 文档同步：`CHANGELOG.md` 加 Added（AgentPolicy + EcoPolicy 四档）与 Fixed（SET_ALARM 权限、事务回执复验）两节；`docs/INTERACTION_LOGIC_SPEC.zh-CN.md` §10.2 与 §5.1 M-6 改写为 as-built，新增 S-3b（拦截文案禁裸包名）、S-3c（事务直达以受理回执为完成证据），DEV-3/DEV-4 收窄为「仅剩 BLOCKED 降级」「仅剩逐次三选项卡片」并降为 P1（源:文件:CHANGELOG.md；文件:docs/INTERACTION_LOGIC_SPEC.zh-CN.md）
+- 21:2x 环境已清理：恢复 `agent_prefs.xml`（use_gateway=true / use_own_key=false / vision=true，删掉验证用的假 base_url+api_key+model）、删除 `agent_eco.xml`、停假模型与设备端 logcat、`adb reverse --remove-all`（源:命令:adb shell su -c 恢复）
+- 21:20 终态: done（intent + AgentPolicy + EcoPolicy 四档全部落地，桌面回归/词表门禁/全量 make check/APK 编译全绿，真机 6 场景验证通过并修掉 3 个真机才暴露的缺陷；唯一未上真机的是 badkind 参数错误路径，已由桌面断言覆盖）
+- 16:53 竞赛材料：按 Agent Lite 项目填好 2026 东城区青少年科技创新大赛「项目申报书」（4 页 docx：封面学科=人工智能/类别=高中+集体、A 表两名申报者与辅导教师、B 表研究时间 2026-07-19→11-10 与 799 字项目简介、C/D 表签名盖章留空、E 表材料清单）+「报名表」（xls 第 3 行一行填齐，删掉 NSZNJFOT 宏病毒残留页）；个人隐私项（性别/民族/出生年月/住址/电话/父母信息/照片/签名）一律留空另附「待手填清单」，未编造（源:文件:/tmp/kjds/fill_shenbao.py；文件:~/Desktop/人工智能作品征集_参赛材料/青少年科技创新大赛/东城-北京市第一六六中学-张子沐-项目申报书.docx）
+- 16:53 终态: done（申报书 4 页版式经 Word→PDF 逐页目检，报名表经 Excel 导出核对；成品 4 个文件已放桌面参赛文件夹）
+- 17:16 竞赛材料润色：用户要求用本机 gemini-3.8-flash 去 AI 味重写项目简介。踩坑——lvziwang 渠道 `POST /v1/chat/completions` 非流式会挂死（curl exit 28），**必须 `"stream": true`** 才通（agy CLI 走 `HTTPS_PROXY=http://127.0.0.1:7897` 也能跑，非流式一律超时；本机系统代理未开、1080 端口不通）。改写后 787 字（9 段结构原样），手工回改 3 处事实表述：「全放手机本地」→「都在手机端完成」（模型在云端，避免被问模型是否端侧跑）、「能闭环落地」→「能验证」、「广告怎么关」→「怎么删」；重生成 docx→Word 导 PDF 仍 4 页，覆盖桌面 docx 与预览 PDF（源:文件:/tmp/kjds/gemini_polish.py；文件:/tmp/kjds/apply_brief.py）
+- 17:17 终态: done（项目简介经 gemini-3.8-flash 重写为 787 字、口语化去 AI 味，申报书仍 4 页并已覆盖桌面成品；流式调用脚本与回写脚本留在 /tmp/kjds/）
+- 10:14 竞赛材料改三人：用户给三张照片（张子沐/刘俊辉/吕宗阳），项目由 2 人扩为 3 人集体项目。申报书 A 表三块全填（姓名/学校/地址/邮编/电话/年级/☑高中生，隐私项仍留空）、三张照片按顺序插入「2 寸免冠彩色近照」格（原图等比缩放 2.9cm 宽，未裁剪未修图）；封面申报者改三人；简介「分工」补「刘俊辉负责测试记录与材料整理」，字数 787→797；报名表 F/G 列改 刘俊辉/吕宗阳。踩坑：第一张 JPEG 直接以 DQT 开头（无 APP0/APP1 段），python-docx 只认 offset 6 的 `JFIF`/`Exif` 签名 → 抛 `UnrecognizedImageError`；解法是字节级补一个 APP0 JFIF 段（`\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00`）插在 SOI 之后，像素数据完全不动（源:文件:/tmp/kjds/fill_shenbao.py）
+- 10:14 终态: done（申报书 4 页、A 表三人三照、简介 797 字，PDF 逐页复核；桌面上 docx/pdf/报名表/待手填清单四处已同步更新）
+- 15:20 竞赛材料补全：按学校下发模板（166中学版申报书16列/查新报告/诚信承诺书）三份重填。学校版 A 表三人隐私项全部取自用户自己填好的申报书 docx（性别/民族/出生年月/住址/父母单位职务），三照按「张子沐、刘俊辉、吕宗阳」插入，教师三行（高岗/卢鑫/王傅亮）保留模板预填；查新报告整体重写九章（查新点3条、检索库7个、检索式4条、文献8项、结论逐条对比），清掉了模板里残留的「病人过床转运/YOLO」别人的材料；承诺书改第46届、作品名、三人姓名。踩坑：`textutil -convert docx` 会把表格展平成段落，必须 Word 走 `open POSIX file` + `active document` 转换；`d.save()` 若在排版修改之前调用会导致 keep_with_next/行高全部失效；尾随空段落需压成 1pt 行高才不出现只有页码的白页（源:文件:/tmp/kjds/fill_school.py、文件:/tmp/kjds/fill_chaxin.py、文件:/tmp/kjds/fill_chengnuo.py）
+- 15:20 终态: done（申报书学校版 4 页、查新报告 6 页、诚信承诺书 1 页，均 docx+pdf 双份放入桌面参赛文件夹；待手填清单.md 已重写为三份文件的签字盖章项）
+- 15:31 竞赛材料成套补齐：按参考包（IOT 失物招领，6 件套）补了缺的三件——「项目研究报告」（11 页：摘要+七章，含用例表 10 条与 8 条参考文献）、「项目研究原始资料」（3 页：两图+源码结构表+构建链+真机环境）、「项目研究活动日志」（10 条，2026.07.19→11 月上）。同时发现旧「图表/图1、图2」两张 PNG 的 viewBox 被裁（左半边文字丢失），改用 HTML+Edge headless 重画（/tmp/kjds/fig/flow.html、arch.html），裁剪白边后替换；申报书 E 表页数同步改为论文 11 页、原始资料 3 页（源:文件:/tmp/kjds/gen_report.py、文件:/tmp/kjds/gen_appendix.py）
+- 15:31 终态: done（桌面参赛文件夹现有 8 类成品：申报书学校版/pdf、研究报告/pdf、原始资料/pdf、活动日志/pdf、查新报告/pdf、承诺书/pdf、两张高清图；待手填清单已按实际页数与新增材料重写）
+
+### 2026-12-11 17:26 +08 · 项目:agent-lite +repo · 会话:local · UI 现状盘点与规划
+- 17:26 认领项目：读 `docs/PROJECTS.zh-CN.md` 取规范 ID（`agent-lite` 主 + `repo` 文档），读工作日志尾 14 行恢复上下文（源:文件:docs/PROJECTS.zh-CN.md；文件:PROJECT_OVERVIEW.zh-CN.md:1813-）
+- 17:39 盘点基线：实跑 `tests/elder_ui_guard.py` → 22 通过/0 失败；`agent-unified/scripts/sync-sources.sh --check` 逐字节一致；`elder.xml` 24 色/6 字号/9 尺寸；8 布局=手机 5+手表 3；agent-lite 7 项未提交改动经核均与 UI 无关（源:命令:python3 tests/elder_ui_guard.py；命令:sync-sources.sh --check）
+- 17:40 产出规划 `docs/UI_PLAN.zh-CN.md`：P0 5 项（状态栏遮挡/Tile 层级/账号卡语义错配/首次说明与实现矛盾）+ P1 10 项 + P2 5 项；A/B/C/D 四批路线，含 A2↔B1 必须同批的门禁风险说明（源:文件:docs/UI_PLAN.zh-CN.md）
+- 17:40 终态: done（UI 规划已落盘，未改任何代码；A–C 批待后续会话执行）
+
+### 2026-12-12 21:08 +08 · 项目:agent-lite · 会话:local · 执行 UI 规划 A5/A6/B3 与 A2+B1（Tile 拆结构 + E-3 扩到全部可点控件）
+
+- 20:5x A5+A6+B3 落地：适老化形状/尺寸全部令牌化（11 个 drawable 的圆角与描边、样式里的 minHeight 不再出现裸 dp），新增 E-8 三条断言；门禁 22→26 通过（源:文件:agent-lite/res/values/elder.xml；文件:tests/elder_ui_guard.py）
+- 20:5x A2 Tile 拆结构：`Elder.Button.Tile` 单一 Button 样式删除，改为四条 —— `Elder.Tile`（容器，LinearLayout）+ `Elder.Tile.Icon` + `Elder.Tile.Title` + `Elder.Tile.Desc`；标题与说明各占一个 TextView，字号 24sp/20sp 分层，不再靠 Button 的单一 textSize。id 仍在容器上，Java 侧 `find(R.id.btnX)` 绑定一行未改（源:文件:agent-lite/res/values/styles.xml；文件:agent-lite/res/layout/activity_main.xml；文件:agent-lite/res/layout/activity_settings.xml）
+- 20:5x A2 连带 Java 改动：`SettingsActivity.setAdvancedVisible` 原先对容器调 `setText`（改结构后容器是 LinearLayout，会崩）→ 改为给新增的 `tvAdvancedTitle` 设文字 + 给容器设 `contentDescription`（源:文件:agent-lite/src/com/dsh/agentlite/SettingsActivity.java）
+- 21:00 **自查抓到自引入缺陷**：`Elder.Tile.Icon` 初版没写 `parent`，而 `<style name="X.Y.Z">` 的点号命名会隐式继承上一级 → ImageView 连带拿到容器的 background/padding/clickable/minHeight=88dp。补 `parent="@style/Elder"` 显式断开，并把 tint / contentDescription 收进样式、清理布局里 5 处重复声明。**教训：新增点号子样式必须显式写 parent**（源:文件:agent-lite/res/values/styles.xml）
+- 21:01 B1 E-3 扩范围：原门禁只按标签扫 `Button/EditText/Switch/CheckBox`，改版后入口块是 LinearLayout、`tvAccount` 是 TextView，两者都漏检。改为读该布局对应 Activity 的 Java 绑定（认三种写法：`find(R.id.x).setOnClickListener` / 字段先赋值后挂 / `R.id.x` 作为实参传给本文件方法），命中即算可点目标；`LAYOUT_ACTIVITY` 登记 5 个手机布局 → Activity，`TOUCH_EXEMPT` 登记两条豁免（全屏遮罩 `assistRoot`、吞冒泡空监听 `assistDialog`）并要求理由非空；`tvA11y` 的裸 `minHeight="48dp"` 一并令牌化（源:文件:tests/elder_ui_guard.py；文件:agent-lite/res/layout/activity_main.xml）
+- 21:02 门禁自断言踩坑：首跑 27/1，失败的是我自己新写的「能定位到驱动它的 Activity」——断言写死成字符串 `watch ? R.layout.activity_main_watch`，而主页实际条件变量叫 `watchUi`。改为按 `setContentView(...)` 的实参语义判定（`loads_layout` / `shares_with_watch` 两个函数），不再猜变量名；28 通过 / 0 失败（源:文件:tests/elder_ui_guard.py）
+- 21:04 三条负向验证全绿：① `tvAccount` 的 minHeight 改 48dp → E-3 报错 `activity_main:tvAccount=48.0`；② `Elder.Tile` 的 minHeight 改 56dp → 报出全部 5 个 Tile（main 四个 + settings 的 btnAdvanced）；③ 给纯展示的 `Elder.Tile.Desc` 加 minHeight=40dp → 不误报（无 Java 监听）。三次均已恢复原状（源:命令:python3 tests/elder_ui_guard.py）
+- 21:05 回归：`ui_widget_guard.py` 0 失败（短名标签不进该门禁，A2 拆结构无影响）；`flow_memory_guard.py` 45 通过 / 0 失败 / 1 待真机；`build-mac.sh` 出包 `agent-lite.apk` 19,629,160 bytes（源:命令:python3 tests/ui_widget_guard.py；命令:python3 tests/flow_memory_guard.py；命令:./build-mac.sh）
+- 21:06 镜像同步：`sync-sources.sh` → client 179 文件 / server 22 文件，`sources.lock.json` 记 HEAD e4336e6d（未提交条目 client=24 server=0）；`--check` 逐字节一致（源:命令:bash agent-unified/scripts/sync-sources.sh --check）
+- 21:08 终态: done（A5/A6/B3 + A2/B1 落地：适老化门禁 28 通过 / 0 失败，三条负向验证确认 E-3 真能抓到 Java 绑了监听却高度不足的 TextView 与容器且不误报纯展示文本；其余两个门禁全绿、APK 构建成功、镜像逐字节一致。**未提交**——工作区仍有 52 个文件改动待用户决定提交时机；A1/A3/A4/A7 与 B2/B4/B5/B6/B7 未做，C 批真机验收因无 adb 设备阻塞）
+
+### 2026-12-12 21:31 +08 · 项目:agent-lite · 会话:local · 执行 UI 规划 D1（iOS Info.plist 补键 + 门禁判定修正）
+
+- 21:12 查证：`INFOPLIST_KEY_*` 只对 Apple 白名单键生效（CFBundleDisplayName / NSHumanReadableCopyright / LSApplicationCategoryType 等），自定义键与数组型键会被**静默丢弃** → 决定走「最小 base plist + `GENERATE_INFOPLIST_FILE=YES` + `INFOPLIST_FILE` 指向它」的 generate-and-merge 方案（源:https://raw.githubusercontent.com/Xpycode/LLM-Directions/refs/heads/main/cookbook/156-xcodegen-infoplist-allowlist.md）
+- 21:13 核实工程结构：`project.pbxproj` 未用 `PBXFileSystemSynchronizedRootGroup`（grep 计数 0）→ 显式文件引用、无需 membershipExceptions；`generate-project.py` 的 `--check` 逐字节比对 pbxproj + xcscheme（源:文件:ios/App/generate-project.py；文件:ios/App/AgentLiteIOS.xcodeproj/project.pbxproj）
+- 21:15 键数修正：规划原写 3 个键，实际 Swift 侧读 **4 个** —— `AppModel.swift:168` 还读 `AgentLiteCertName`，漏了会让证书名静默回落到默认 `"server"`（源:文件:ios/App/AgentLiteIOS/AppModel.swift:161-184）
+- 21:18 新增 `ios/App/AgentLiteIOS/Info.plist`（最小 base plist，只放 4 个过不了白名单的键）：`AgentLiteBaseURL = https://8.133.225.105:18443`（与 `AgentLiteClient.swift:30`、`AgentLiteCLI/main.swift:76,107`、`ios/README.md:72` 一致）、`AgentLiteCertName = server`、`BGTaskSchedulerPermittedIdentifiers = [com.dsh.agentlite.ios.refresh]`、`UIBackgroundModes = [fetch]`；`git check-ignore` 确认未被忽略（源:文件:ios/App/AgentLiteIOS/Info.plist）
+- 21:19 改 `generate-project.py`（+18 行）：新增 `INFO_PLIST` 常量与文件引用（**只给引用、不进任何 build phase** —— 进 `PBXResourcesBuildPhase` 会被当普通资源复制进包），app target 的 Debug/Release 加 `INFOPLIST_FILE`、test target 不加；重新生成后 `--check` → `✓ Xcode 工程与生成脚本一致`（源:文件:ios/App/generate-project.py:5DBBF023DD4CC9A96D781B48）
+- 21:20 改 `AppModel.swift:161-170`：优先级由 `Info.plist ?? env ?? ""` 改为 **`env ?? Info.plist ?? ""`**。理由：包内一旦有了 `AgentLiteBaseURL`，`AGENTLITE_BASE` 就永远不生效，联调再也覆盖不了服务端地址（环回/局域网）（源:文件:ios/App/AgentLiteIOS/AppModel.swift:161-170）
+- 21:24 产物校验（产物 plist 是唯一可信证据，build settings 会撒谎）：`xcodebuild -sdk iphonesimulator -configuration Debug build` → `exit=0`；PlistBuddy 读产物 `Info.plist`（1286 bytes）→ 4 个目标键全部命中，且白名单键共存（CFBundleDisplayName / NSLocalNetworkUsageDescription / UISupportedInterfaceOrientations / CFBundleIdentifier / CFBundleShortVersionString）；`find -name Info.plist` 只有一个（无冗余资源副本）、`server.crt` 已进包 1099 bytes、`plutil -lint` → `OK`（源:命令:xcodebuild；命令:/usr/libexec/PlistBuddy）
+- 21:25 负向验证（证明方案必要性）：临时改走 `INFOPLIST_KEY_*` → `xcodebuild -showBuildSettings` 里 4 个键**全部显示**、构建 `exit=0`，但产物 plist 里 4 个键全部 `Does Not Exist` —— **构建成功是假象**。已恢复并 `--check` 一致（源:命令:xcodebuild -showBuildSettings；命令:/usr/libexec/PlistBuddy）
+- 21:27 修门禁预先存在缺陷：`ios/build-mac.sh:68` 交叉编译检查用 `grep -qE "Build of target: 'AgentLiteCore' complete"` 判成功，而 Xcode 27.2 的 SwiftPM 输出已改为 `Build complete!` → 字符串匹配随工具链升级静默变红、把真实编译错误淹没成噪声。改用**退出码**判定（源:文件:ios/build-mac.sh:67-77）
+- 21:28 门禁负向验证两条：注入 `#warning` → `exit=0`（warning 不阻断，符合预期）；注入真编译错误（`CAgentLiteShim.nonexistentSymbolZZZ()`）→ `[1/5] ✗ 构建失败`、`script_exit=1`。两次均已恢复，`git diff --stat ios/Sources/` 为空。**踩坑**：`sed -n '/\[2\/5\]/,/\[3\/5\]/p'` 抓输出会被吞掉 —— 脚本在 `[1/5]` 失败即 `exit 1`，走不到 `[2/5]`，必须 `tail` 全量（源:命令:bash ios/build-mac.sh）
+- 21:30 规划更新：`docs/UI_PLAN.zh-CN.md` 的 D1 行标 ✅ 并新增 §7「已完成记录」（含 A/B 批与 D1 的验证明细、两个必须留存的结论）（源:文件:docs/UI_PLAN.zh-CN.md:133,157-）
+- 21:31 终态: done（D1 落地：iOS `Info.plist` 4 键补齐并经产物 plist 校验，负向验证确认 `INFOPLIST_KEY_*` 路线会静默丢键；顺带修掉 `build-mac.sh` 交叉编译检查的字符串匹配缺陷。`bash ios/build-mac.sh` → `✓ 全部通过`（构建 / iOS 目标交叉编译 / 离线测试 32 项 / 工程与脚本一致）。**未提交**——工作区仍有约 55 个文件改动待用户决定提交时机；A1/A3/A4/A7 与 B2/B4/B5/B6/B7 未做，D2–D5 未做，C 批真机验收因无 adb 设备阻塞）
+- 22:09 A3 落地：账号卡三态语义配对（`MainActivity.java:295-322` `refreshAccount()` 未登录→`btn_elder_warn` / 失效→`btn_elder_err` / 正常→`btn_elder_tile`），三态都用 selector 保留按压反馈；新建 `res/drawable/btn_elder_warn.xml` 与 `btn_elder_err.xml`（圆角统一 `elder_radius_card`，避免登录态翻转时外形跳变）；`res/values/elder.xml:36-40` 新增 `elder_warn_pressed=#F2DDA0`、`elder_err_pressed=#FADCD8`（源:文件:agent-lite/src/com/dsh/agentlite/MainActivity.java:295-322；命令:python3 tests/elder_ui_guard.py）
+- 22:09 修既有缺陷：`elder_warn_border` 原 `#C98A00` 在 `elder_warn_bg` 上仅 **2.67:1**（按下态 2.19:1），低于非文字 3:1 门槛 —— `tests/elder_ui_guard.py` 的 E-4 `PAIRS` 未登记这一对所以一直没抓到；改 `#A66F00`（3.88:1 / 3.19:1）并把 4 组新对登记进 E-4（16→20 组）；负向验证：改回 `#C98A00` → `27 通过 / 1 失败`（`elder_warn_border/elder_warn_bg=2.67<3.0`、`.../elder_warn_pressed=2.19<3.0`），已还原（源:文件:agent-lite/res/values/elder.xml:39；命令:python3 tests/elder_ui_guard.py）
+- 22:09 验证：门禁链 12 个全绿（`ui_text_guard.sh` 7/0、`ui_widget_guard.py` 0/0、`spec_ux_001_guard.py` 17/0、`elder_ui_guard.py` 28/0、`action_schema_guard.py` 14/0、`fuzzy_flow_guard.py` 22/0、`flow_memory_guard.py` 45/0、`popup_ad_guard.py` 35/0、`global_review_guard.py` 9/0、`m0_feature_flags_guard.py` 31/0、`m0_contract_guard.py` 29/0、`m3_tool_registry_guard.py` 33/0）；E-8 枚举的适老化 drawable 由 11 个增至 13 个且全部走令牌；`bash agent-lite/build-mac.sh` → `DONE: agent-lite/build/agent-lite.apk 19629313 bytes`（源:命令:bash agent-lite/build-mac.sh）
+- 22:12 A4 落地：首次说明文案对齐实现（`MainActivity.java:178-192`）。核实出三处与实现不符：①「点顶部胶囊」→ 胶囊实际在**底部**（`OverlayController.java:94` `Gravity.BOTTOM` + `:530` `p.y=dp(28)`）且 `:130-131` `FLAGS_DISPLAY`=`NOT_TOUCHABLE|NOT_FOCUSABLE` **不可点**；②「点胶囊里的「停止」」→ 胶囊内无按钮，停止在结果卡片底部常驻行（`:896-909` `bottomRow`）、控制面板（`:701-709`）与主页 `btnRun`（`:721-722` 运行中变红色「停止」）；③「点「接管」…点「交还 AI」」→ 面板入口 `togglePanel` 仅被卡片内「补充」按钮触发（`:892`），首次说明时用户找不到。新文案改为「屏幕底部的小黑条只显示进度，点不动」「任务中这个页面的蓝色「开始」会变成红色「停止」」「卡片下方就有「停止」和「补充」」；未改信息架构（源:文件:agent-lite/src/com/dsh/agentlite/MainActivity.java:178-192）
+- 22:12 验证：门禁链 12 个全绿（`ui_text_guard.sh` 7/0 … `m3_tool_registry_guard.py` 33/0）；`bash agent-lite/build-mac.sh` → `DONE: agent-lite/build/agent-lite.apk 19629313 bytes`（源:命令:bash agent-lite/build-mac.sh）
+- 22:17 A7 关闭（**无代码改动**）：规划 P1-6 是误判。逐控件核实三点全错——① 14 处 `singleLine` 全是 `EditText`（`activity_settings.xml` 10 处 `etRedeem`/`etBase`/`etKey`/`etModel`/`etAsr`/`etAsrBase`/`etAsrKey`/`etPlanner`/`etMaxSteps`/`etSyncServer`、`activity_login.xml` 2 处 `etName`/`etKey`、`activity_purchase.xml` 2 处 `etAkId`/`etCode`），不是 TextView/Button；② `android:ellipsize` 对 `EditText` 无效（可编辑文本不截断，超长时水平滚动、光标跟随），补了也不起作用；③ 手表那 10 处 `ellipsize="end"` 全挂在 `Button` 上（配 `maxLines="1"`，如 `activity_login_watch.xml:56-69` `btnBack`），手表侧不存在可参照的 EditText 范式。反向扫描手机 5 个布局，除 EditText 外的 TextView/Button/CheckBox/Switch 上 `maxLines`/`singleLine`/`ellipsize` 命中数 = **0** —— 真实代码里不存在「截断无省略号」的文本控件。内容是 URL/API Key/模型名/步数/账号名/兑换码，单行是正确形态，改多行是退步（源:文件:agent-lite/res/layout/activity_settings.xml、activity_login.xml、activity_purchase.xml）
+- 22:17 规划改写：`docs/UI_PLAN.zh-CN.md` 三处 —— P1-6 行标「误判，已撤销」并写全三点核查证据与反向扫描结果；A7 行标「关闭，无代码改动」并留教训；§6 落地顺序 `A1 → A3 → A4 → A7` 改为 `A1 → A3 → A4（→ A7 已关闭）`；§7 已完成记录补 A1+B7 / A3 / A4 三行与 A7 的 ⚪ 关闭行。**教训（必须留存）**：规划阶段用 `grep -c singleLine` 得到计数就下结论、没核控件类型 —— 计数相同不代表语义相同，`singleLine` 在 `EditText` 与 `TextView` 上是两种东西（源:文件:docs/UI_PLAN.zh-CN.md:59,98,151,157-）
+- 22:18 验证：A7 未触碰任何代码/资源，`git status --porcelain` 新增改动仅 `docs/UI_PLAN.zh-CN.md` 与 `PROJECT_OVERVIEW.zh-CN.md` 两个文档；`python3 tests/elder_ui_guard.py` → 28 通过 / 0 失败（源:命令:python3 tests/elder_ui_guard.py）
+- 23:31 B2 落地（E-4 由 16 组手写配对改成四层实抽，`tests/elder_ui_guard.py:406-829`）：① 色板契约 20 组；② 布局树实抽（沿祖先链找最近的有 background 的宿主，覆盖样式链继承 / 主题回退 / state list 分支，手机 385 组 + 手表 111 组，大字 ≥3:1 其余 ≥4.5:1）；③ 边框 stroke×solid 19 组 + 禁用态边框单独一条；④ 运行时切换 39 组（Java 的 `setTextColor`/`setBackgroundResource` 成对切换，布局 XML 里根本不存在的组合）。门禁 22 → 36 项，36 通过 / 0 失败（源:文件:tests/elder_ui_guard.py:406-829；命令:python3 tests/elder_ui_guard.py）
+- 23:31 第四层登记表加三类锚点（写错任何一项门禁即失败）：前景 `fg_src="java"` 要求该行 ±3 行窗口内出现 `R.color.<fg>`、`fg_src="style:<样式名>"` 核对 `STYLES[<样式名>].textColor == "@color/<fg>"`；背景 `bg_src` 分 `"java"`（本行 Java 自设）/ `"layout:<布局>#<id>"`（宿主来自布局树父容器，回第二层实抽结果核对）/ `"method:<方法名>"`（宿主由同文件另一方法创建，核对该方法体内有 `setBackgroundResource`）/ `"platform-dialog"`；反向：Java 全部 30 条适老化着色语句的每个 token 必须被登记表认领（源:文件:tests/elder_ui_guard.py:606-829）
+- 23:33 两处根因修正：① 前景不能写推导色名 —— `Elder.Button.Primary` 真实写的是 `android:textColor=@color/elder_on_primary_state`（state list，禁用分支走 `elder_disabled_text`），早先登记成 `elder_on_primary` 导致 btnRun/btnMic/btnAssistMic 共 12 行报错；② 宿主底色有三种来源，不能一律要求「本行 Java 里有 `setBackgroundResource`」—— `tvStatus`（`MainActivity.java:721/959`）自身无背景、落在布局里父 `Elder.Card` 的 `bg_elder_card` 上，`PurchaseActivity` 的 `infoCard`/`buyCard` 文字落在 `card()` 返回的 `bg_elder_card_inner` 容器里（背景在 `card()` 体内 237 行），`PurchaseActivity.java:420` 的 `tvMsg` 落在布局父 `Elder.Card` 上（源:文件:agent-lite/src/com/dsh/agentlite/{MainActivity,PurchaseActivity}.java）
+- 23:36 踩坑：`STYLES[name]` 是 `(parent, items)` 元组（`tests/elder_ui_guard.py:63` `styles[name] = (el.get("parent"), items)`），取 items 必须 `STYLES[n][1]`，直接 `.get()` 报 `AttributeError: 'tuple' object has no attribute 'get'`（源:文件:tests/elder_ui_guard.py:63）
+- 23:37 B2 负向验证 11 项全部被抓住（每次跑完门禁与源码均逐字节还原，`git status` 确认无污染）：前景 token 写错、样式前景写推导色名、宿主谎称由本行 Java 设、布局宿主写错控件（`tvStatus` 写成 `tvA11y`）、方法宿主写错方法（`card()` 换成 `infoCard()`）、方法名不存在（`buildCard()`）、`bg_src` 未知类型、真实不达标组合（白字压禁用灰底 1.70:1）、漏取 state list 禁用分支（5.20 被误算成 1.70）、删一条登记触发反向未认领、Java 新增一条适老化着色未登记。**教训**：第一版负向脚本自己异常退出，门禁文件停在替换态（复跑 35/1）——负向脚本必须用 `try/finally` 还原，且每项期望关键字要对着实际 FAIL 文案写（源:命令:python3 /tmp/neg_verify2.py）
+- 23:38 同步镜像：契约门禁「副本与原项目存在差异」这条失败与本轮门禁改动无关 —— `agent-unified/client` 是 `agent-lite` 的逐字节副本，前面几批改的是上游、副本落后；检查输出只有 `>`（上游新增/内容变化）、无 `*deleting` 或 `<f`，确认副本忠实未改写。`bash agent-unified/scripts/sync-sources.sh` → client 183 文件 / server 22 文件，`sources.lock.json` 记 HEAD `e4336e6d`、client 未提交条目 27（源:命令:bash agent-unified/scripts/sync-sources.sh）
+- 23:39 全量验证：`make check` → `== 全部免设备检查通过 ✅ ==`（go + contract + drill + ui + jvm 全绿，含契约门禁 26/0、适老化门禁 36/0、M0-02 契约模型 25/0、M3-01/M3-02 工具注册表 63/0、弹窗守卫 27/0、凭据行为回归 245/0、T04a done 证据分级 18/0）（源:命令:make check）
+- 23:41 规划更新：`docs/UI_PLAN.zh-CN.md` 四处 —— B2 行标 ✅ 并写明实际做成四层（比规划多两层）；§1 现状基线补「本轮 A/B 批落地后为 36 项全绿」；§6 落地顺序 `B2 → B4 → B5 → B6 → B7` 改为 `B2 ✅ → B4 → B5 → B6`；§7 已完成记录补 B2 行并追加「B2 落地明细」小节（四层表、三类锚点、三条必须留存的结论、11 项负向验证、`STYLES` 元组踩坑）（源:文件:docs/UI_PLAN.zh-CN.md:29-31,113,152,170-）
+- 23:41 终态: done（B2 落地：E-4 由 16 组手写配对改成四层实抽，门禁 22 → 36 项全绿，11 项负向验证全部被抓住，`make check` 全绿）。**未提交** —— 工作区仍有约 60 个文件改动待用户决定提交时机；A 批全部完成（A1–A6，A7 关闭），B 批剩 B4（无障碍下限）/ B5（文案外部化）/ B6（`adjustResize`）未做，C 批真机验收因无 adb 设备阻塞，D 批 D2–D5 未做（D1 已完成）
+
+### 2026-12-13 12:48 +08 · 项目:repo · 会话:01a26dba · 全仓质量检查与改进建议
+- 12:48 认领 repo，读取日志尾 40 行并核对当前工作区 e4336e6 及未提交改动（源:文件:docs/PROJECTS.zh-CN.md）
+- 12:49 复跑 make -k check 通过，控件门禁实际核对 0 处转型，ADB 无在线设备（源:命令:make -k check、adb devices）
+- 12:50 从临时源码副本构建三款 APK 成功，Lite 默认缺离线语音库；Go 两模块 vet 和 race 通过（源:测试）
+- 12:50 验证 iOS 默认 32 项、完整离线 47 项及本地 Go 服务端联调 10 项通过（源:命令:swift test）
+- 12:51 复现整合构建异常返回 0，正常构建后镜像校验因 debug.keystore 失败（源:命令:临时副本 build-all.sh）
+- 12:51 复现 iOS 测试目标编译失败，临时调整测试导入后通过；注入失败用例后脚本仍返回 0（源:测试）
+- 12:51 复跑 Harmony 模拟探测 6/7，截图桩缺文件元数据响应（源:文件:tools/harmony-agent/fake_hdc.py:235）
+- 12:52 验证整合包内 SHA256SUMS 引用缺失平台文件；同大小同时间差异未被镜像检查发现（源:测试）
+- 12:52 独立比对当前源码，排除构建与独立配置后客户端 142 文件、服务端 22 文件一致（源:命令:Python 逐文件比对）
+- 12:52 复现终态 404 连续五次占用轮询、过期查询仍 pending 和中文长度边界问题（源:测试）
+- 12:52 验证替换设置页开关后 make ui 仍通过；JVM 复现开启路由后四类 intent 参数均被拒（源:测试）
+- 12:54 整理全仓质量报告，复核零 root 缺口与任务终态判断，临时副本移入废纸篓并核对工作区（源:测试）
+- 12:54 终态: done（完成质量检查和分级建议，未改业务代码、未部署，真机及模拟器运行时未验）（源:用户请求）
+
+### 2026-12-13 13:08 +08 · 项目:agent-unified +ios +repo · 会话:01a26dba · 修复构建与发布检查
+- 13:08 认领整合发布、iOS 与共享测试，读取日志尾 14 行并核对未提交改动（源:文件:docs/PROJECTS.zh-CN.md）
+- 13:09 改用 Swift 测试退出码，47 项通过，临时加入失败用例后脚本返回 1（源:测试）
+- 13:09 调整模拟器测试模块导入，通用模拟器目标编译通过（源:命令:xcodebuild build-for-testing）
+- 13:09 改用全量摘要校验镜像，当前客户端和服务端比对通过（源:命令:sync-sources.sh --check）
+- 13:10 修复构建状态传递和清单范围，失败工具返回 1，连续两轮完整构建、镜像检查、解包校验通过（源:测试）
+- 13:11 补齐平台控件、封装绑定与手表布局检查，117 处通过，临时替换 swVision 后准确失败（源:测试）
+- 13:11 接入三组构建回归，make -k check、脚本语法和工作区差异检查通过（源:测试）
+- 13:11 复验本地端到端 10 项及离线 47 项通过，完整发布包解压后两端摘要校验通过（源:测试）
+- 13:11 终态: done（第一批检查与发布修复完成，临时工程移入废纸篓，未提交或部署，未跑设备运行时）（源:测试）
+
+### 2026-12-13 13:18 +08 · 项目:agent-lite · 会话:01a26dba · 手机覆盖安装与零root实测
+- 13:18 认领 agent-lite，读取工作日志尾并确认一台 PKX110 在线（源:命令:adb devices -l）
+- 13:19 构建包含 6 个离线语音库的 APK，签名一致，保留数据覆盖安装成功，冷启动 323ms（源:命令:adb install -r、am start -W）
+- 13:19 核对 Android 17 登录页未登录，返回主页显示无障碍就绪（源:测试）
+- 13:21 按用户选择保持无障碍开启，进入设置验证 swVision 正常显示并返回主界面（源:测试）
+- 13:21 输入打开计算器任务，开始后触发未登录引导，未执行模型动作（源:测试）
+- 13:22 回读手机 APK 与本次产物逐字节一致，近期崩溃日志未发现应用崩溃（源:命令:adb pull、cmp、logcat）
+- 13:22 用户登录后复测，计算器任务启动，服务返回额度不足，应用回到就绪（源:测试）
+- 13:22 单独用 ADB 启动计算器 277ms 并核实前台，返回 Agent Lite 主页，无障碍保持开启（源:测试）
+- 13:22 终态: blocked（安装与界面验证通过，模型额度不足，真实任务未完成）（源:测试）
+
+### 2026-12-13 13:25 +08 · 项目:agentlite-server +agent-lite · 会话:01a26dba · 补充测试额度与真机复验
+- 13:25 认领服务端与 Lite，读取日志末尾并确认 PKX110 在线（源:命令:adb devices -l）
+- 13:26 确认阿里云服务运行中，手机当前账号绑定有效，剩余 0，已用 503（源:测试）
+- 13:26 仅发放并核销一张 50 额度测试码，核对同一账号刷新后可用 47、已用 503（源:测试）
+- 13:27 复测打开计算器，前台包名及任务完成日志一致，耗时约 5 秒，余额 34、已用 516（源:测试）
+- 13:27 终态: done（单账号额度补充与真机复验完成，未改全局配置或重启服务）（源:测试）
+
+### 2026-12-13 13:31 +08 · 项目:agentlite-server +agent-lite · 会话:01a26dba · 复杂任务实测及测试额度
+- 13:31 认领服务端与 Lite，读取日志尾并核对已连接 PKX110 与手机时间（源:命令:adb devices、adb shell date）
+- 13:32 核对同一账号，单次发放并兑换 2000，余额 34→2034，累计已用 516（源:测试）
+- 13:35 消费复盘首次 3 次等待后失败；重试进入计算器但反复点按，停止点击后仍有动作，重启应用确认就绪（源:测试）
+- 21:06 复核手机当前已断开，日历输入未完整不提交；定位指令全表遍历及取消信号路由问题（源:命令:adb devices、源码检查）
+- 21:08 保存 Go 原版本基线，新增回归复现目标设备离线时查询已过期任务仍为 pending（源:测试）
+- 21:08 按账号和设备索引待办并分离清理与查询，过期回归通过，完成五轮对照（源:命令:go test -bench BenchmarkCommand）
+- 21:12 修复规划后取消路由、限流等待及网络取消，增加两类 JVM 取消回归，优化纯视觉等待（源:测试）
+- 21:12 同步统一工程，免设备检查、Go vet 与竞态测试、APK 构建及签名验证通过（源:测试）
+- 21:13 新增离线队列回收回归，保留应用启动窗口等待，再次通过竞态、免设备检查及签名验证（源:测试）
+- 21:13 记录五轮 JVM 取消及 Go 指令查询对照至 docs/PERFORMANCE_2026-12-13.zh-CN.md（源:测试）
+- 21:13 终态: blocked（本地优化、回归及打包完成，ADB 无设备，待真机复验复杂任务与停止操作，未发布）（源:测试）
+- 21:21 复核 e4336e6da5 的任务循环、取消路由、指令过期及完成证据测试，对照历史真机记录（源:命令:git show）
+- 21:21 终态: done（旧版质量评价完成，先前真机复验仍待连接）（源:命令:git show）
+
+### 2026-12-13 21:22 +08 · 项目:agent-lite · 会话:01a26dba · 任务取消与执行隔离
+- 21:23 核对任务取消、记忆回放和输入降级分支，定位末步停止误报及等待登记竞态（源:文件:agent-lite/src/com/dsh/agentlite/AgentEngine.java）
+- 06:26 续: 提取 TaskControl 并接入规划、主请求和交互等待，1000 次取消竞争通过（源:测试）
+- 06:26 复用现有 JSON 桩，输入降级分支及原动作共 60 个断言通过，ADB 无在线设备（源:测试）
+- 06:27 隔离单次回复并提前登记等待，补测问答与停止交错，动作回归扩至 65 项通过（源:测试）
+- 06:27 验证全套免设备检查、统一工程一致性、APK 构建与签名，确认包内包含 TaskControl（源:测试）
+- 06:27 终态: done（任务取消模块及离线回归完成，手机未连接，停止按钮和复杂任务尚未真机复测）（源:测试）
+
+### 2026-12-14 18:03 +08 · 项目:agent-lite · 会话:01a26dba · 手机科幻仪表界面重构
+- 18:04 梳理手机主题和手表布局隔离、运行时状态配色与大字触控检查，确认无在线设备（源:命令:adb devices、源码检查）
+- 18:06 统一手机暗色和琥珀配色，重排任务入口，加入原生轨道状态图；首版在 Android 14 模拟器启动（源:测试）
+- 18:09 校验小屏大字及登录、设置、快捷填入，修正系统栏边距、状态文案和同包自绘控件类型检查（源:测试）
+- 18:10 复测 320dp 宽与 1.3 倍字号、快捷输入、键盘弹起时操作按钮完整可见，保存截图并关闭临时模拟器（源:测试）
+- 18:10 终态: done（手机 UI 重构完成，免设备检查通过，末次滚动微调后 UI 检查、签名及镜像复验通过，未装实体机）（源:测试）
+
+### 2026-12-24 21:45 +08 · 项目:repo · 会话:lead · GitHub 仓库协作者权限
+- 21:44 认领 repo；核对 GitHub 仓库 TQYM/android-global-agent：IGNGserver（igng）已是 write 协作者，huihiya（灰灰）不在协作者中（源:命令:gh api）
+- 21:44 向 huihiya 发出 write 权限协作者邀请，HTTP 201 Created，待对方接受（源:命令:gh api PUT collaborators）
+- 21:45 复核：协作者 TQYM(admin)/IGNGserver(write)；待接受邀请 1 条 huihiya(write)（源:命令:gh api）
+- 21:45 终态: done（仓库链接已交付；igng 原有 write 权限保持，灰灰邀请已发出待接受）（源:命令:gh api）
+
+### 2026-12-25 16:55 +08 · 项目:repo · 会话:01a2ac66 · 科创研究报告
+- 16:55 认领 repo，核对日志尾、工作区与报告说明（源:文件）
+- 16:56 核实最新 PR #5 已合并，远端 HEAD 与本地提交一致，区分本地修改（源:命令:gh api、git status）
+- 16:56 本地 make jvm 退出 0，取消竞态 1000 轮通过（源:测试）
+- 16:57 完成三页研究报告，修正中文字体并核验逐页预览（源:文件）
+- 16:57 终态: done（下载目录已另存 Word、PDF 和测试记录，原件保留）（源:命令:cmp）

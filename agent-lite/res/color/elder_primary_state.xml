@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  次按钮（Secondary）的文字与图标色。禁用时 btn_elder_secondary 底色不变（仍是 elder_card），
+  仅边框变灰，原先文字保持 elder_primary 蓝（6.67:1，对比度没问题，但颜色语义上仍是「可点」的蓝）。
+  禁用时一并转为 elder_disabled_text，让「不可点」在颜色上可辨。
+-->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:color="@color/elder_disabled_text" android:state_enabled="false"/>
+    <item android:color="@color/elder_primary"/>
+</selector>

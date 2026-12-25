@@ -7,11 +7,8 @@
 #   bash scripts/sync-sources.sh --check   只校验，不改动（CI / 发布前门禁）
 #
 # ── 整合第一原则：不修改任何功能与逻辑 ──────────────────────────────────────
-# 统一目录里的 client/ 与 server/ 是原项目的**原样副本**，同步过程只做复制，
-# 不做任何改写、补丁、格式化或重命名。--check 用 rsync itemize 干跑对比，
-# 且必须带 -c：默认按 size+mtime 判断，git checkout / pull 会刷新源文件 mtime，
-# 会造成「内容一致却报上游已更新」的假阳性。
-# 任何差异（新增 / 删除 / 内容变化 / 类型变化）都会非零退出。
+# 统一目录里的 client/ 与 server/ 是原项目的**原样副本**，同步时强制重传，检查时独立比较文件清单和 SHA-256。
+# 两者共用排除规则。新增、删除、内容变化、类型变化或读取失败均非零退出。
 #
 # ── 两处刻意排除（都不是「源码」，且都有专职脚本接管）──────────────────────
 #   1) dev.local          客户端构建期注入的密钥文件，**不入 git**，由
@@ -34,7 +31,7 @@ SERVER_SRC="$ROOT/agentlite-server"
 #                      因「源没有、副本有」被判成改写。
 CLIENT_EXCLUDES=(--exclude 'build/' --exclude 'build-m3/' --exclude 'dev.local'
                  --exclude 'assets/agentlite_sync_ca.pem' --exclude '.DS_Store'
-                 --exclude 'vendor/asr/lib/')
+                 --exclude 'vendor/asr/lib/' --exclude 'debug.keystore')
 SERVER_EXCLUDES=(--exclude 'agentlite-server' --exclude '.DS_Store')
 
 CHECK=0
@@ -46,70 +43,55 @@ done
 
 hr() { printf '%s\n' "------------------------------------------------------------"; }
 
-# rsync 默认按 size+mtime 判断差异；macOS 自带的 openrsync 不支持 -c（checksum），
-# 于是 git checkout / pull 刷新源文件 mtime 后，会出现「内容一致却报上游已更新」。
-# 这里对每个差异项做一次真实内容哈希比对：哈希相同就丢弃该行，只留真差异。
-hash_file() {
-  python3 -c 'import hashlib,sys;h=hashlib.sha256();h.update(open(sys.argv[1],"rb").read());print(h.hexdigest())' "$1"
-}
+# 排除规则只用字面路径或单个文件名，与下面的 rsync 参数共用。
+compare_tree() {
+  python3 - "$@" <<'PY'
+import hashlib
+import os
+from pathlib import Path
+import sys
 
-drop_meta_only() { # $1=src根 $2=dst根 $3=rsync itemize 输出
-  local src="$1" dst="$2" out="$3" line rel real=""
-  while IFS= read -r line; do
-    [ -z "$line" ] && continue
-    rel=$(printf '%s' "$line" | sed -E 's/^[^ ]+[ ]+//')
-    rel="${rel%% -> *}"
-    case "$rel" in
-      */) real="$real$line"$'\n'; continue ;;   # 目录条目交给 rsync 结论
-    esac
-    if [ -f "$src/$rel" ] && [ -f "$dst/$rel" ] \
-       && [ "$(hash_file "$src/$rel")" = "$(hash_file "$dst/$rel")" ]; then
-      continue
-    fi
-    real="$real$line"$'\n'
-  done <<< "$out"
-  printf '%s' "$real"
+src, dst, *options = sys.argv[1:]
+excludes = set(options[1::2])
+
+def snapshot(root):
+    files = {}
+    def visit(folder):
+        for path in folder.iterdir():
+            rel = path.relative_to(root).as_posix()
+            directory = not path.is_symlink() and path.is_dir()
+            suffix = "/" if directory else ""
+            if rel + suffix in excludes or path.name + suffix in excludes:
+                continue
+            if path.is_symlink():
+                files[rel] = ("link", os.readlink(path))
+            elif directory:
+                visit(path)
+            elif path.is_file():
+                files[rel] = ("file", hashlib.sha256(path.read_bytes()).digest())
+            else:
+                raise OSError(f"无法比较 {path}")
+    visit(Path(root))
+    return files
+
+source, mirror = snapshot(src), snapshot(dst)
+for name in sorted(source.keys() | mirror.keys()):
+    if source.get(name) != mirror.get(name):
+        reason = "副本多出" if name not in source else "副本缺失" if name not in mirror else "内容或类型不同"
+        print(f"  {reason} {name}")
+sys.exit(source != mirror)
+PY
 }
 
 if [ "$CHECK" = "1" ]; then
-  hr; echo "sync-sources --check：副本 vs 原项目（逐字节）"; hr
-  fail=0; rewritten=0
-  for pair in "client:$CLIENT_SRC:$UNI/client" "server:$SERVER_SRC:$UNI/server"; do
-    name="${pair%%:*}"; rest="${pair#*:}"; src="${rest%%:*}"; dst="${rest#*:}"
-    # 过滤 `.d..t....`（仅目录时间戳不同）：macOS 自带的 openrsync 不回写目录 mtime，
-    # 这类噪声与被比较的「内容」无关；真正关心的新增 / 删除 / 内容变化都保留。
-    if [ "$name" = "client" ]; then
-      raw_out=$(rsync -ain --delete "${CLIENT_EXCLUDES[@]}" "$src/" "$dst/" 2>/dev/null | grep -vE '^\.d\.\.t' || true)
-    else
-      raw_out=$(rsync -ain --delete "${SERVER_EXCLUDES[@]}" "$src/" "$dst/" 2>/dev/null | grep -vE '^\.d\.\.t' || true)
-    fi
-    diff_out=$(drop_meta_only "$src" "$dst" "$raw_out")
-    if [ -n "$diff_out" ]; then
-      # 区分两种方向完全相反的情况，避免把「上游更新了」误报成「整合层改写了副本」
-      if printf '%s' "$diff_out" | grep -qE '^\*deleting|^<f'; then
-        rewritten=1
-        echo "✗ $name 的副本**被改写/多出文件**（整合原则被破坏）："
-        echo "    复原：bash scripts/sync-sources.sh"
-      else
-        echo "✗ $name 的上游已更新，副本落后（不是改写，但会让构建带上旧源码）："
-        echo "    同步：bash scripts/sync-sources.sh"
-      fi
-      printf '%s\n' "$diff_out" | sed 's/^/    /'
-      fail=1
-    else
-      echo "✓ $name 与原项目逐字节一致（排除 dev.local / 证书 pin / 构建产物）"
-    fi
-  done
-  hr
-  if [ "$fail" = "0" ]; then
-    echo "结论：统一目录未对任何一端做过改写 ✓"
-  elif [ "$rewritten" = "1" ]; then
-    echo "结论：副本被改写 —— 整合原则被破坏（复原：bash scripts/sync-sources.sh）✗" >&2
-    exit 1
-  else
-    echo "结论：副本本身忠实（未改写），只是上游已前进 —— 同步后重试构建 ✗" >&2
+  fail=0
+  compare_tree "$CLIENT_SRC" "$UNI/client" "${CLIENT_EXCLUDES[@]}" || fail=1
+  compare_tree "$SERVER_SRC" "$UNI/server" "${SERVER_EXCLUDES[@]}" || fail=1
+  if [ "$fail" -ne 0 ]; then
+    echo "✗ 源码比较失败，请核对差异或读取错误后再同步" >&2
     exit 1
   fi
+  echo "✓ client / server 与原项目逐字节一致（不含排除项）"
   exit 0
 fi
 
@@ -118,8 +100,8 @@ echo "  agent-lite/         → client/"
 echo "  agentlite-server/   → server/"
 echo
 
-rsync -a --delete "${CLIENT_EXCLUDES[@]}" "$CLIENT_SRC/" "$UNI/client/"
-rsync -a --delete "${SERVER_EXCLUDES[@]}" "$SERVER_SRC/" "$UNI/server/"
+rsync -aI --delete "${CLIENT_EXCLUDES[@]}" "$CLIENT_SRC/" "$UNI/client/"
+rsync -aI --delete "${SERVER_EXCLUDES[@]}" "$SERVER_SRC/" "$UNI/server/"
 
 echo "✓ 已同步"
 echo "    client 文件数：$(find "$UNI/client" -type f | wc -l | tr -d ' ')"

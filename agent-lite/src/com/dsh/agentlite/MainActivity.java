@@ -98,7 +98,7 @@ public class MainActivity extends Activity implements AgentEngine.Listener {
         }
 
         watchUi = isWatchUi();
-        // 手机形态：浅色高对比的适老化主题（大字、大按钮）；手表保持原深色紧凑主题
+        // 手机形态：深色高对比的适老化主题（大字、大按钮）；手表保持原深色紧凑主题
         if (!watchUi) ElderUi.applyTheme(this);
         setContentView(watchUi ? R.layout.activity_main_watch : R.layout.activity_main);
 
@@ -127,10 +127,26 @@ public class MainActivity extends Activity implements AgentEngine.Listener {
                 int bottom = Math.max(systemBottom, imeBottom);
                 if (isWatch) {
                     // 手表：水平安全边距由布局（@dimen/watch_edge，圆形/方形分档）控制，
-                    // 此处只补系统栏，避免覆盖圆形屏的内接方形边距
+                    // 此处只补系统栏，避免覆盖圆形屏的内接方形边距。
+                    // 手表布局没有 clipToPadding="false"，padding 区内不会画内容，故保持不变。
                     v.setPadding(v.getPaddingLeft(), top, v.getPaddingRight(), bottom);
                 } else {
-                    v.setPadding(dp(16), top + dp(4), dp(16), bottom + dp(8));
+                    // 上下系统栏由边距避让，键盘仅补超出导航栏的部分，避免重复留白。
+                    android.view.ViewGroup.LayoutParams lp = v.getLayoutParams();
+                    int wantTop = top + dp(4);
+                    if (lp instanceof android.view.ViewGroup.MarginLayoutParams) {
+                        android.view.ViewGroup.MarginLayoutParams margins = (android.view.ViewGroup.MarginLayoutParams) lp;
+                        if (margins.topMargin != wantTop || margins.bottomMargin != systemBottom) {
+                            margins.topMargin = wantTop;
+                            margins.bottomMargin = systemBottom;
+                            v.setLayoutParams(margins);
+                        }
+                    }
+                    int wantBottom = Math.max(0, imeBottom - systemBottom) + dp(8);
+                    if (v.getPaddingBottom() != wantBottom || v.getPaddingLeft() != 0
+                            || v.getPaddingTop() != 0 || v.getPaddingRight() != 0) {
+                        v.setPadding(0, 0, 0, wantBottom);
+                    }
                 }
                 return insets.consumeSystemWindowInsets();
             });
@@ -161,9 +177,10 @@ public class MainActivity extends Activity implements AgentEngine.Listener {
                             + "用于决定下一步点哪里；本机不额外上传其它数据。\n\n"
                             + "【谁在控制】任务期间由助手操作手机；你随时可以夺回控制权——\n"
                             + "· 屏幕边缘的粉色呼吸光晕 = 助手正在操作，光晕熄灭 = 已暂停\n"
-                            + "· 点顶部胶囊可接管、补充指令或停止\n\n"
-                            + "【怎么停】点胶囊里的「停止」立即结束；点「接管」则暂停等你操作，"
-                            + "处理完点「交还 AI」继续。\n\n"
+                            + "· 屏幕底部的小黑条只显示进度，点不动；需要动手时请回到这个页面\n\n"
+                            + "【怎么停】任务中这个页面的蓝色「开始」会变成红色「停止」，点它立即结束。\n"
+                            + "· 助手弹出卡片请你确认时，卡片下方就有「停止」和「补充」\n"
+                            + "· 点「补充」会打开控制面板，里面可以「暂停接管」；你操作完点「交还 AI」继续\n\n"
                             + "支付、协议、验证码等敏感环节会强制暂停，由你手动完成；"
                             + "任务结束后可在「做过的事 / 授权管理 / 记住的事」中回查与撤回。")
                     .setPositiveButton("知道了", null));
@@ -211,10 +228,17 @@ public class MainActivity extends Activity implements AgentEngine.Listener {
         if (watchUi || etTask == null) return;
         final ScrollView root = findViewById(R.id.rootLayout);
         if (root == null) return;
-        etTask.setOnFocusChangeListener((v, hasFocus) -> {
-            if (!hasFocus) return;
-            v.postDelayed(() -> root.requestChildRectangleOnScreen(v,
-                    new android.graphics.Rect(0, 0, v.getWidth(), v.getHeight()), true), 180);
+        // 在布局完成后按实际可见高度滚动。横屏或大字号放不下整组时优先保留输入框。
+        root.addOnLayoutChangeListener((v, l, t, r, b, oldL, oldT, oldR, oldB) -> {
+            if (!etTask.hasFocus()) return;
+            int[] pos = new int[2];
+            root.getLocationInWindow(pos);
+            int origin = pos[1];
+            etTask.getLocationInWindow(pos);
+            int top = pos[1] - origin - dp(8);
+            btnRun.getLocationInWindow(pos);
+            int overflow = pos[1] - origin + btnRun.getHeight() - root.getHeight() + root.getPaddingBottom();
+            if (top > 0 && overflow > 0) root.scrollBy(0, Math.min(top, overflow));
         });
     }
 
@@ -273,14 +297,22 @@ public class MainActivity extends Activity implements AgentEngine.Listener {
     /** 账号状态行：未登录或令牌失效时点按进登录页；其余情况点按进设置页看额度。 */
     private void refreshAccount() {
         if (tvAccount == null) return;
+        // 语义色必须成对使用（UI 规划 P0-4 / A3）：警告色文字只落在警告底上，异常色文字只落在
+        // 异常底上，白底上只用正文色。原先三态背景都是白卡 btn_elder_tile，棕黄字与深红字直接
+        // 落在白底上——对比度够，但「警告 / 异常」语义失去了配套容器，也没人实算过这两对组合。
+        //
+        // 三态背景都用 selector（btn_elder_*）而不是静态 bg_elder_*：tvAccount 始终可点，
+        // 按压反馈对老人是刚需。正常态沿用 btn_elder_tile，与改版前完全一致（零视觉回归）。
         if (!prefs.loggedIn()) {
             tvAccount.setText("账号：还没登录 · 点这里登录\n（不登录也能用，记录只存在这台手机上）");
             tvAccount.setTextColor(getColor(R.color.elder_warn_text));
+            tvAccount.setBackgroundResource(R.drawable.btn_elder_warn);
             return;
         }
         if (prefs.accountInvalid()) {
             tvAccount.setText("账号：" + prefs.accountName() + "\n登录已过期，点这里重新登录");
             tvAccount.setTextColor(getColor(R.color.elder_err_text));
+            tvAccount.setBackgroundResource(R.drawable.btn_elder_err);
             authPrompted = false;   // 允许再次提示
             return;
         }
@@ -288,6 +320,7 @@ public class MainActivity extends Activity implements AgentEngine.Listener {
         long left = Math.max(0, prefs.accountQuota());
         tvAccount.setText("账号：" + prefs.accountName() + "\n剩余额度 " + left + " · 点这里查看额度与设备");
         tvAccount.setTextColor(getColor(R.color.elder_text));
+        tvAccount.setBackgroundResource(R.drawable.btn_elder_tile);
     }
 
     private void wire() {
@@ -325,6 +358,8 @@ public class MainActivity extends Activity implements AgentEngine.Listener {
         });
 
         // 管理入口（豆包规格事后层：可回查、可撤回、可清除）
+        // 入口块是 LinearLayout 容器（见 Elder.Tile），不是 Button；find() 的泛型在这里只做
+        // 「拿到 View 挂监听」，容器类型不影响调用，绑定与改版前逐字一致。
         find(R.id.btnHistory).setOnClickListener(v -> showHistory());
         find(R.id.btnAuth).setOnClickListener(v -> showAuthMgr());
         find(R.id.btnEco).setOnClickListener(v -> showEco());
@@ -347,14 +382,15 @@ public class MainActivity extends Activity implements AgentEngine.Listener {
         find(id).setOnClickListener(v -> {
             etTask.setText(text);
             etTask.setSelection(text.length());
+            etTask.requestRectangleOnScreen(new android.graphics.Rect(0, 0, etTask.getWidth(), etTask.getHeight()), true);
             if (text.endsWith("：")) {
                 etTask.requestFocus();
                 android.view.inputmethod.InputMethodManager imm =
                         (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
                 if (imm != null) imm.showSoftInput(etTask, 0);
-                say("请接着输入要我记住的事，例如：记一下：我住在3号楼2单元。然后点「开始」。");
+                say("补充要记住的内容，然后点「开始」。");
             } else {
-                say("已填好：「" + text + "」。确认没问题，就点下面的「开始」。");
+                say("已填好：「" + text + "」。确认后点「开始」。");
             }
         });
     }
@@ -391,7 +427,7 @@ public class MainActivity extends Activity implements AgentEngine.Listener {
             return;
         }
         String task = etTask.getText().toString().trim();
-        if (task.isEmpty()) { toast(watchUi ? "请输入任务" : "请先点「我要说话」说一句，或者打字告诉我要做什么"); return; }
+        if (task.isEmpty()) { toast(watchUi ? "请输入任务" : "请先点「语音」说一句，或者打字告诉我要做什么"); return; }
         // 记忆写入显式通道（报告 §7.1）：「记一下…」直接写入全局记忆，不进入执行循环
         if (task.startsWith("记一下")) {
             String mem = task.substring(3).trim();
@@ -574,13 +610,13 @@ public class MainActivity extends Activity implements AgentEngine.Listener {
                     ui.post(() -> setMicLook(MIC_IDLE));
                     // 技术原因只进日志；用户看到的是能照着做的一句话
                     onLog("语音识别失败：" + e.getMessage() + asrHint(e));
-                    if (!watchUi) say("这次没听出来，请再点「我要说话」试一次，或者直接打字");
+                    if (!watchUi) say("这次没听出来，请再点「语音」试一次，或者直接打字");
                 }
             }, "asr").start();
             return;
         }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            if (!watchUi) say("第一次用语音，手机会问是否允许使用麦克风，请点「允许」，然后再点一次「我要说话」");
+            if (!watchUi) say("第一次用语音，手机会问是否允许使用麦克风，请点「允许」，然后再点一次「语音」");
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 2);
             return;
         }
@@ -598,7 +634,7 @@ public class MainActivity extends Activity implements AgentEngine.Listener {
             } else {
                 setMicLook(MIC_REC);
             }
-            say("我在听，请说…说完点「说完了」");
+            say("正在录音，说完点「结束」");
         } else {
             say("麦克风打不开，请检查是否允许了麦克风权限，也可以直接打字");
         }
@@ -606,30 +642,30 @@ public class MainActivity extends Activity implements AgentEngine.Listener {
 
     private static final int MIC_IDLE = 0, MIC_REC = 1, MIC_BUSY = 2;
 
-    /** 手机主页「我要说话」按钮的三种样子：待命（蓝）/ 正在听（红，点了就结束）/ 识别中（灰，不可点）。 */
+    /** 手机主页「语音」按钮的三种样子：待命（银）/ 正在听（红，点了就结束）/ 识别中（灰，不可点）。 */
     private void setMicLook(int state) {
         if (watchUi || btnMic == null) return;
         TextView hint = findViewById(R.id.tvMicHint);
         switch (state) {
             case MIC_REC:
                 btnMic.setEnabled(true);
-                btnMic.setText("说完了，点这里");
+                btnMic.setText("结束");
                 btnMic.setBackgroundResource(R.drawable.btn_elder_danger);
                 btnMic.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_elder_stop, 0, 0, 0);
-                if (hint != null) hint.setText("正在听…最多 30 秒，说完点上面的红色按钮");
+                if (hint != null) hint.setText("录音中 · 最长 30 秒，点结束后执行");
                 break;
             case MIC_BUSY:
                 btnMic.setEnabled(false);
-                btnMic.setText("正在识别…");
-                btnMic.setBackgroundResource(R.drawable.btn_elder_primary);
-                if (hint != null) hint.setText("请稍等，马上就好");
+                btnMic.setText("识别");
+                btnMic.setBackgroundResource(R.drawable.btn_elder_voice);
+                if (hint != null) hint.setText("正在识别语音…");
                 break;
             default:
                 btnMic.setEnabled(true);
-                btnMic.setText("我要说话");
-                btnMic.setBackgroundResource(R.drawable.btn_elder_primary);
+                btnMic.setText("语音");
+                btnMic.setBackgroundResource(R.drawable.btn_elder_voice);
                 btnMic.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_elder_mic, 0, 0, 0);
-                if (hint != null) hint.setText("点一下开始说，说完再点一下，我就开始做");
+                if (hint != null) hint.setText("语音结束后自动执行");
         }
     }
 
@@ -684,7 +720,8 @@ public class MainActivity extends Activity implements AgentEngine.Listener {
                 return;
             }
             taskRunning = running;
-            tvStatus.setText(running ? "正在帮您操作…（第 " + step + " 步）" : idleStatusText());
+            updateOrbit();
+            tvStatus.setText(running ? "第 " + step + " 步" : idleStatusText());
             tvStatus.setTextColor(getColor(running ? R.color.elder_ok_text : R.color.elder_text));
             // 运行中：「开始」变成红色「停止」，同一个位置、同一个按钮，老人不用找
             btnRun.setText(running ? "停止" : "开始");
@@ -915,27 +952,43 @@ public class MainActivity extends Activity implements AgentEngine.Listener {
             tvA11y.setVisibility(hint == null ? View.GONE : View.VISIBLE);
             return;
         }
+        boolean disconnected = !a11yOn && A11yLauncher.isEnabledInSettings(this);
         a11yReady = a11yOn;
+        updateOrbit();
+        tvA11y.setClickable(!a11yOn);
+        tvA11y.setContentDescription(a11yOn ? "无障碍服务已连接" : hint);
         tvA11y.setText(a11yOn
-                ? (root ? "无障碍开关已打开（Root 加速可用），我可以帮您操作手机" : "无障碍开关已打开，我可以帮您操作手机")
-                : hint);
+                ? (root ? "服务已加速" : "服务在线")
+                : (disconnected ? "服务断开" : "服务未开启"));
         tvA11y.setTextColor(getColor(a11yOn ? R.color.elder_ok_text : R.color.elder_err_text));
-        tvA11y.setBackgroundResource(a11yOn ? R.drawable.bg_elder_ok : R.drawable.bg_elder_err);
+        tvA11y.setBackgroundResource(a11yOn ? R.drawable.bg_elder_signal : R.drawable.bg_elder_err);
+        tvA11y.setCompoundDrawablesRelativeWithIntrinsicBounds(a11yOn ? R.drawable.ic_link_signal : 0, 0, 0, 0);
         if (!taskRunning) {
             tvStatus.setText(idleStatusText());
             tvStatus.setTextColor(getColor(R.color.elder_text));
         }
         // 引导横幅：无障碍未开时置顶显示一键开启
         View banner = find(R.id.a11yBanner);
-        if (banner != null) banner.setVisibility(a11yOn ? View.GONE : View.VISIBLE);
+        if (banner != null) {
+            banner.setVisibility(a11yOn ? View.GONE : View.VISIBLE);
+            if (!a11yOn) ((TextView) banner.findViewById(R.id.connectionHelp)).setText(
+                    disconnected
+                    ? "服务已启用但未连接。请在系统设置中关闭并重新开启「Agent Lite 无障碍服务」。"
+                    : getString(R.string.connect_help));
+        }
     }
 
     /** 手机主页状态卡（不在运行时）：与无障碍状态一致，避免「准备好了」和「还差一步」同屏打架。 */
     private boolean a11yReady = true;
     private boolean taskRunning;
 
+    private void updateOrbit() {
+        OrbitView orbit = findViewById(R.id.orbit);
+        if (orbit != null) orbit.setState(a11yReady, taskRunning);
+    }
+
     private String idleStatusText() {
-        return a11yReady ? "准备好了，请告诉我要做什么" : "还差一步：请先打开无障碍开关";
+        return a11yReady ? "就绪" : "未连接";
     }
 
     // ---- 事后管理（报告 §5.1.3：可回查 / 可撤回 / 可清除） ----

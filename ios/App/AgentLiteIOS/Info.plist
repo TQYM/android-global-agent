@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!--
+	本文件是「最小手写 base plist」，**故意只放无法用 INFOPLIST_KEY_* 注入的键**。
+
+	为什么不用 INFOPLIST_KEY_AgentLiteBaseURL 之类的构建设置：
+	  INFOPLIST_KEY_* 只认 Apple 白名单（CFBundleDisplayName 等）。自定义键
+	  （AgentLiteBaseURL / AgentLiteCertName）和数组型键
+	  （BGTaskSchedulerPermittedIdentifiers / UIBackgroundModes）会被**静默丢弃**：
+	  构建成功、showBuildSettings 里也有、但产物 Info.plist 里没有这个键。
+	  数组型键尤其危险 —— 漏了 BGTaskSchedulerPermittedIdentifiers 时
+	  BGTaskScheduler.shared.register 会直接抛 NSInternalInconsistencyException 崩在启动。
+
+	因此：GENERATE_INFOPLIST_FILE = YES 保留（白名单键继续由 Xcode 生成），
+	INFOPLIST_FILE 指向本文件，Xcode 以本文件为种子把生成的键合并到上面。
+	两者共存，不要在本文件里重复写 CFBundle* / INFOPLIST_KEY_* 那 4 个键。
+
+	改了本文件 → 必须同步改 ios/App/generate-project.py 再重新生成工程（门禁会查漂移）。
+	-->
+	<!-- 服务端地址。AGENTLITE_BASE 环境变量优先级更高（见 AppModel.ServerConfigProvider），
+	     联调用它覆盖成环回地址；环回地址免证书 pin（AppModel.swift isLoopback）。 -->
+	<key>AgentLiteBaseURL</key>
+	<string>https://8.133.225.105:18443</string>
+
+	<!-- 包内证书资源名（不含扩展名），对应 Resources/server.crt。 -->
+	<key>AgentLiteCertName</key>
+	<string>server</string>
+
+	<!-- BGTaskScheduler 允许注册的任务标识符。必须与 BackgroundRefresh.taskID 逐字一致，
+	     否则 register(forTaskWithIdentifier:) 启动即崩。 -->
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>com.dsh.agentlite.ios.refresh</string>
+	</array>
+
+	<!-- 后台能力：BGAppRefreshTaskRequest 需要 fetch。 -->
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>fetch</string>
+	</array>
+</dict>
+</plist>

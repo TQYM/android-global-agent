@@ -159,3 +159,83 @@ func TestBindLegacyOwnedDeviceNeverMoves(t *testing.T) {
 		t.Fatalf("legacy owner moved: %+v %v", d, err)
 	}
 }
+
+func TestCommandInboxIsolationAndExpiry(t *testing.T) {
+	s := testStore(t)
+	create := func(target string) *DeviceCommand {
+		dev, _, err := s.BindDevice("owner", RegisterRequest{Fingerprint: target})
+		if err != nil {
+			t.Fatal(err)
+		}
+		c, err := s.CreateCommand("owner", "sender", dev.DeviceID, "test")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	a, b, c := create("one"), create("two"), create("one")
+	if len(s.PendingFor("other", a.ToDevice)) != 0 || len(s.PendingFor("owner", a.ToDevice)) != 2 {
+		t.Fatal("wrong inbox")
+	}
+	if _, err := s.AckCommand("owner", a.ToDevice, a.CommandID, cmdStatusRunning, ""); err != nil {
+		t.Fatal(err)
+	}
+	s.cmds.byID[c.CommandID].ExpiresAt = time.Now().Add(-time.Minute)
+	expired, err := s.GetCommand("owner", c.CommandID)
+	if err != nil || expired.Status != cmdStatusExpired {
+		t.Fatalf("expired query: %+v %v", expired, err)
+	}
+	if len(s.PendingFor("owner", a.ToDevice)) != 0 {
+		t.Fatal("running/expired redelivered")
+	}
+	if _, err := s.AckCommand("owner", c.ToDevice, c.CommandID, cmdStatusRunning, ""); err != ErrCommandNotFound {
+		t.Fatalf("late claim: %v", err)
+	}
+	if got := s.PendingFor("owner", b.ToDevice); len(got) != 1 || got[0].CommandID != b.CommandID {
+		t.Fatal("unrelated inbox changed")
+	}
+	if _, err := s.AckCommand("owner", b.ToDevice, b.CommandID, cmdStatusDone, "ok"); err != nil {
+		t.Fatal(err)
+	}
+	if len(s.PendingFor("owner", b.ToDevice)) != 0 {
+		t.Fatal("direct terminal ack redelivered")
+	}
+}
+
+func TestCommandSweepReclaimsOfflineInbox(t *testing.T) {
+	s := testStore(t)
+	dev, _, err := s.BindDevice("owner", RegisterRequest{Fingerprint: "offline"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	create := func() *DeviceCommand {
+		c, err := s.CreateCommand("owner", "sender", dev.DeviceID, "test")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	old, recent, running, live := create(), create(), create(), create()
+	if _, err := s.AckCommand("owner", dev.DeviceID, running.CommandID, cmdStatusRunning, ""); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	s.cmds.byID[old.CommandID].ExpiresAt = now.Add(-CommandResultTTL - time.Minute)
+	s.cmds.byID[recent.CommandID].ExpiresAt = now.Add(-time.Second)
+	s.cmds.byID[running.CommandID].ExpiresAt = now.Add(-time.Second)
+	s.cmds.nextSweep = now.Add(-time.Second)
+	s.PendingFor("other", "unrelated")
+	if _, ok := s.cmds.byID[old.CommandID]; ok {
+		t.Fatal("stale result retained")
+	}
+	if c := s.cmds.byID[recent.CommandID]; c == nil || c.Status != cmdStatusExpired {
+		t.Fatal("missing recent expiry")
+	}
+	if c := s.cmds.byID[running.CommandID]; c == nil || c.Status != cmdStatusRunning {
+		t.Fatal("running command expired")
+	}
+	inbox := s.cmds.pending[commandTarget{"owner", dev.DeviceID}]
+	if len(inbox) != 1 || inbox[live.CommandID] == nil {
+		t.Fatal("incorrect pending index after sweep")
+	}
+}

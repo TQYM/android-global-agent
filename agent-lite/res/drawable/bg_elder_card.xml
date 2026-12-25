@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- 适老化卡片：白底 + 可见边框（浅底上靠边框分组，不靠阴影） -->
+<!-- 适老化卡片：深色底 + 可见边框 -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
     <solid android:color="@color/elder_card"/>
-    <corners android:radius="18dp"/>
-    <stroke android:width="2dp" android:color="@color/elder_divider"/>
+    <corners android:radius="@dimen/elder_radius_card"/>
+    <stroke android:width="@dimen/elder_stroke" android:color="@color/elder_divider"/>
 </shape>

@@ -34,7 +34,7 @@ public class LoginActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        // 手机：适老化浅色大字版布局与主题；手表：改版前的原布局（两套布局 id 完全一致）
+        // 手机：适老化深色大字版布局与主题；手表：改版前的原布局（两套布局 id 完全一致）
         boolean watch = UiForm.isWatch(this);
         ElderUi.applyTheme(this);
         setContentView(watch ? R.layout.activity_login_watch : R.layout.activity_login);

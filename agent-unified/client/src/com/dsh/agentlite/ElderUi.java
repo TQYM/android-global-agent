@@ -31,12 +31,12 @@ public final class ElderUi {
         return !UiForm.isWatch(c);
     }
 
-    /** 在 setContentView 之前调用：手机形态切到浅色高对比主题。 */
+    /** 在 setContentView 之前调用：手机形态切到深色高对比主题。 */
     public static void applyTheme(Activity a) {
         if (enabled(a)) a.setTheme(R.style.Theme_AgentLite_Elder);
     }
 
-    /** 透明召唤页（AssistActivity）用的浅色透明主题。 */
+    /** 透明召唤页（AssistActivity）用的深色透明主题。 */
     public static void applyTranslucentTheme(Activity a) {
         if (enabled(a)) a.setTheme(R.style.Theme_AgentLite_Elder_Translucent);
     }

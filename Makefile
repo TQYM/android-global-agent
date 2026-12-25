@@ -38,6 +38,7 @@ go:
 	@cd agentlite-server && "$(GO)" test ./...
 
 contract:
+	@python3 tests/build_gate_regression.py
 	@echo "== 两端契约门禁 =="
 	@python3 agent-unified/scripts/verify-contract.py
 
@@ -56,7 +57,7 @@ ui:
 	@python3 tests/ui_widget_guard.py; \
 	  code=$$?; \
 	  if [ $$code -eq 2 ]; then \
-	    echo "  ↳ SKIP：无 android.jar / classes.jar（干净检出未构建 APK），控件类型断言跳过；构建后自动恢复"; \
+	    echo "  ↳ SKIP：无 android.jar，控件类型断言跳过，请检查 ANDROID_HOME"; \
 	  elif [ $$code -ne 0 ]; then exit $$code; fi
 	@echo "== SPEC-UX-001 零门槛守则（手册 §16.4）=="
 	@python3 tests/spec_ux_001_guard.py
@@ -86,6 +87,16 @@ ui:
 	@python3 tests/auto_tap_guard.py
 
 jvm:
+	@echo "== 桌面 JVM：intent 事务层参数校验 =="
+	@mkdir -p "$(TMP)/intent"
+	@javac --release $(JAVA_RELEASE) -encoding UTF-8 -d "$(TMP)/intent" \
+		tests/IntentParamsTest.java "$(CLIENT_SRC)/IntentParams.java"
+	@java -cp "$(TMP)/intent" IntentParamsTest
+	@echo "== 桌面 JVM：动作策略闸门（AgentPolicy）=="
+	@mkdir -p "$(TMP)/policy"
+	@javac --release $(JAVA_RELEASE) -encoding UTF-8 -d "$(TMP)/policy" \
+		tests/AgentPolicyTest.java "$(CLIENT_SRC)/AgentPolicy.java"
+	@java -cp "$(TMP)/policy" AgentPolicyTest
 	@echo "== 桌面 JVM：AliyunV3Signer =="
 	@mkdir -p "$(TMP)/v3"
 	@javac --release $(JAVA_RELEASE) -d "$(TMP)/v3" \
@@ -144,6 +155,10 @@ jvm:
 		"$(CLIENT_SRC)/TextNormalizer.java" \
 		"$(CLIENT_SRC)/FuzzyFlow.java"
 	@java -cp "$(TMP)/popup" PopupGuardTest
+	@mkdir -p "$(TMP)/task-control"
+	@javac --release $(JAVA_RELEASE) -encoding UTF-8 -d "$(TMP)/task-control" \
+		tests/TaskControlTest.java "$(CLIENT_SRC)/TaskControl.java"
+	@java -cp "$(TMP)/task-control" com.dsh.agentlite.TaskControlTest
 	@echo "== 桌面 JVM：凭据预检/请求路由（内存连接，无真实网络）=="
 	@JAVA_RELEASE=$(JAVA_RELEASE) python3 tests/credential_route_guard.py
 	@echo "== 桌面 JVM：ASR单通道/LLM图检测/LAN批量与字节分页 =="

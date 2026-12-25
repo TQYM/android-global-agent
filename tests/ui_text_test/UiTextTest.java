@@ -84,7 +84,7 @@ public final class UiTextTest {
                 {"list_apps(80)", "list_apps"}, {"app com.tencent.mm", "com.tencent.mm"},
                 {"setting wifi", "setting"}, {"open_url", "open_url"},
                 {"open_api: 高德地图 navigate (深圳北站)", "open_api"},
-                {"open_api 降级 app: 高德地图", "降级"}, {"wifi 面板", "wifi"},
+                {"open_api 降级 app: 高德地图", "降级"}, {"intent", "intent"}, {"wifi 面板", "wifi"},
                 {"bluetooth 设置", "bluetooth"}, {"brightness 128", "brightness"},
                 {"volume up", "volume"}, {"statusbar expand", "statusbar"}, {"wake", "wake"},
         };
@@ -113,7 +113,7 @@ public final class UiTextTest {
         else bad("未映射标签兜底不回原文", "得到「" + unknown + "」");
 
         // 10. SCHEMA 全部动作名都必须被映射（label = kind 的兜底路径）
-        String[] schema = {"open_api", "open_url", "app", "list_apps", "setting", "wifi", "bluetooth",
+        String[] schema = {"intent", "open_api", "open_url", "app", "list_apps", "setting", "wifi", "bluetooth",
                 "brightness", "volume", "statusbar", "wake", "tap", "longpress", "text", "wait",
                 "swipe", "scroll", "key", "edge_back", "ask", "done", "fail"};
         int unmapped = 0;

@@ -10,12 +10,10 @@
 `android.widget.Switch`。于是打开设置页必 `ClassCastException`，而这只有真机点进去才会暴露。
 
 判定不靠猜、也不靠名字后缀（`MaterialSwitch` 恰好以 `Switch` 结尾，名字法会漏）：
-对每个「布局里写全限定类」的 id，取出 Java 侧转型用的类型，再用 **javap 从真实 classpath
-走继承链**，确认该类型确实是祖先（或同类）。classpath = android.jar + 构建出的依赖 jar
-（`agent-lite/build/libs/*/classes.jar`，由 build-mac.sh 展开 AAR 得到）。
-
-用法与退出码：全绿 0；发现不一致 1；缺少 classpath（未构建过）2 —— 此时跳过并提示。
+按 Activity 加载的布局逐一核对平台短名和全限定类，必要时用 javap 读取继承链。
+返回 0 表示有有效检查且全部通过，1 表示不一致或无覆盖，2 表示缺 Android SDK。
 """
+import xml.etree.ElementTree as ET
 import glob
 import os
 import re
@@ -33,86 +31,65 @@ ANDROID_JAR = os.path.join(PLATFORMS[-1], "android.jar") if PLATFORMS else ""
 
 
 def classpath():
-    """android.jar + 依赖类。
-
-    优先用构建展开出来的 `agent-lite/build/libs/*/classes.jar`；若尚未构建过（干净检出），
-    则现场从 M3 依赖 AAR 里取出 classes.jar——这样门禁在首次构建前也能跑，不必先构建再校验。
-    """
-    if not os.path.exists(ANDROID_JAR):
+    if not os.path.isfile(ANDROID_JAR):
         return None
     jars = sorted(glob.glob(os.path.join(BUILD_LIBS, "*", "classes.jar")))
-    if jars:
-        return ":".join([ANDROID_JAR] + jars)
-
-    deps = os.environ.get("M3_DEPS", os.path.expanduser("~/.agent-lite-m3-deps"))
-    aars = [a for a in sorted(glob.glob(os.path.join(deps, "*.aar")))
-            if any(k in os.path.basename(a) for k in ("material", "appcompat", "core"))]
-    if not aars:
-        return None
-    import tempfile
-    import zipfile
-    tmp = tempfile.mkdtemp(prefix="ui-widget-guard-")
-    for a in aars:
-        try:
-            with zipfile.ZipFile(a) as z:
-                if "classes.jar" in z.namelist():
-                    z.extract("classes.jar", tmp)
-                    dst = os.path.join(tmp, os.path.basename(a) + ".jar")
-                    os.replace(os.path.join(tmp, "classes.jar"), dst)
-                    jars.append(dst)
-        except Exception:
-            continue
-    return ":".join([ANDROID_JAR] + jars) if jars else None
+    return os.pathsep.join([ANDROID_JAR] + jars)
 
 
-def simple_name(fq):
-    return fq.rsplit(".", 1)[-1]
-
-
-def import_map():
-    """Java 侧简单名 → 全限定名（含同包类）。"""
-    m = {}
-    for f in glob.glob(os.path.join(SRC, "*.java")):
-        for line in open(f, encoding="utf-8", errors="replace"):
-            mm = re.match(r"\s*import\s+(?:static\s+)?([\w.]+);", line)
-            if mm:
-                m[simple_name(mm.group(1))] = mm.group(1)
-    return m
-
-
-def layout_fq_ids():
-    """{id: 全限定控件类}——只收「布局里写了全限定类名」的控件。"""
+def layout_ids():
     out = {}
-    for f in glob.glob(os.path.join(LAYOUTS, "*.xml")):
-        txt = open(f, encoding="utf-8").read()
-        for m in re.finditer(r"<([a-zA-Z][\w.]*\.[A-Z][\w.]*)\b([^>]*?)>", txt, re.S):
-            tag, attrs = m.group(1), m.group(2)
-            i = re.search(r'android:id="@\+id/(\w+)"', attrs)
-            if i:
-                out.setdefault(i.group(1), tag)
+    for path in glob.glob(os.path.join(LAYOUTS + "*", "*.xml")):
+        layout = os.path.splitext(os.path.basename(path))[0]
+        for node in ET.parse(path).iter():
+            resource = node.get("{http://schemas.android.com/apk/res/android}id", "")
+            if not resource.startswith(("@+id/", "@id/")):
+                continue
+            tag = node.get("class", node.tag)
+            if "." not in tag:
+                tag = ("android.view." if tag in ("View", "ViewStub", "SurfaceView", "TextureView")
+                       else "android.widget.") + tag
+            key = layout, resource.split("/")[-1]
+            out.setdefault(key, []).append((os.path.relpath(path, ROOT), tag))
     return out
 
 
 def java_id_types():
-    """Java 侧 {id: {(类型简单名, 文件:行)}}——覆盖 `T v = findViewById(R.id.x)`、
-    `(T) findViewById(R.id.x)`、以及「字段声明 + 单独赋值」三种写法。"""
     found = {}
     for f in sorted(glob.glob(os.path.join(SRC, "*.java"))):
         code = open(f, encoding="utf-8", errors="replace").read()
         rel = os.path.relpath(f, ROOT)
-        field_type = dict(re.findall(r"\b(?:private|protected|public)\s+([A-Z]\w+)\s+(\w+)\s*;", code))
+        layouts = set()
+        for call in re.findall(r"setContentView\(([^;]+)\)", code):
+            layouts.update(re.findall(r"R\.layout\.(\w+)", call))
+        imports = {name.split(".")[-1]: name for name in re.findall(r"import ([\w.]+);", code)}
+        # 同包自绘控件无需 import，XML 使用完整类名，比较前按源文件所在包补全。
+        package = re.search(r"^package ([\w.]+);", code, re.M)
+        if package:
+            for local in glob.glob(os.path.join(SRC, "*.java")):
+                short = os.path.basename(local)[:-5]
+                imports.setdefault(short, package.group(1) + "." + short)
+        type_pattern = r"((?:\w+\.)*[A-Z]\w*)"
+        fields = {}
+        for kind, names in re.findall(r"\b(?:private|protected|public)\s+" + type_pattern
+                                      + r"\s+(\w+(?:\s*,\s*\w+)*)\s*;", code):
+            for name in names.split(","):
+                fields[name.strip()] = kind
+        helpers = {"findText": "TextView", "findEdit": "EditText", "findButton": "Button"}
         for i, line in enumerate(code.splitlines(), 1):
-            # 类型允许全限定写法（android.widget.Switch / androidx.x.Y）——早期版本只认简单名，
-            # 于是 `(android.widget.Switch) findViewById(...)` 被静默跳过，门禁形同虚设。
-            TYPE = r"((?:[a-z][\w]*\.)*[A-Z]\w*)"
-            for m in re.finditer(r"\b" + TYPE + r"\s+(\w+)\s*=\s*findViewById\(\s*R\.id\.(\w+)\s*\)", line):
-                found.setdefault(m.group(3), set()).add((m.group(1), "%s:%d" % (rel, i)))
-            for m in re.finditer(r"\(\s*" + TYPE + r"\s*\)\s*findViewById\(\s*R\.id\.(\w+)\s*\)", line):
-                found.setdefault(m.group(2), set()).add((m.group(1), "%s:%d" % (rel, i)))
-            for m in re.finditer(r"\b(\w+)\s*=\s*findViewById\(\s*R\.id\.(\w+)\s*\)", line):
-                t = field_type.get(m.group(1))
-                if t:
-                    found.setdefault(m.group(2), set()).add((t, "%s:%d" % (rel, i)))
+            for match in re.finditer(r"\b(findViewById|findText|findEdit|findButton)\(\s*R\.id\.(\w+)\s*\)", line):
+                method, iid = match.groups()
+                prefix = line[:match.start()]
+                cast = re.search(r"\(" + type_pattern + r"\)\s*$", prefix)
+                assign = re.search(r"(?:" + type_pattern + r"\s+)?(\w+)\s*=\s*$", prefix)
+                kind = helpers.get(method)
+                if cast:
+                    kind = cast.group(1)
+                elif assign and not kind:
+                    kind = assign.group(1) or fields.get(assign.group(2))
+                if kind:
+                    for layout in layouts:
+                        found.setdefault((layout, iid), set()).add((imports.get(kind, kind), f"{rel}:{i}"))
     return found
 
 
@@ -134,7 +111,8 @@ def _ancestors_uncached(fq, cp):
     while cur and cur != "java.lang.Object" and guard < 12:
         guard += 1
         r = subprocess.run(["javap", "-cp", cp, cur], capture_output=True, text=True)
-        m = re.search(r"\bextends\s+([\w.$]+)", r.stdout)
+        # 只解析类声明，方法的泛型上界也可能有 extends。
+        m = re.search(r"\bclass\s+" + re.escape(cur) + r"\s+extends\s+([\w.$]+)", r.stdout)
         if not m:
             break
         cur = m.group(1)
@@ -146,31 +124,33 @@ def _ancestors_uncached(fq, cp):
 def main():
     cp = classpath()
     if cp is None:
-        print("!! 缺少 classpath（android.jar 或 agent-lite/build/libs/*/classes.jar）——先构建一次：")
-        print("     cd agent-lite && sh build-mac.sh")
+        print("缺少 android.jar，请检查 ANDROID_HOME")
         return 2
 
-    fq_ids = layout_fq_ids()
-    java_types = java_id_types()
-    imports = import_map()
-
-    print("=" * 78)
-    print("布局控件类 ↔ Java 转型一致性门禁")
-    print("=" * 78)
-    print("布局中全限定控件的 id：%d 个，其中被 Java 转型的：%d 个"
-          % (len(fq_ids), len([k for k in fq_ids if k in java_types])))
-    print()
-
+    widgets = layout_ids()
+    bindings = java_id_types()
     checked, bad = 0, []
-    for iid, tag in sorted(fq_ids.items()):
-        for tsimple, where in sorted(java_types.get(iid, ())):
-            # 全限定写法直接用；简单名先查 import，查不到按同包类处理
-            tfq = tsimple if "." in tsimple else imports.get(tsimple, "com.dsh.agentlite." + tsimple)
-            if tfq == tag or tfq in ancestors(tag, cp) or tsimple == simple_name(tag):
-                checked += 1
-            else:
-                bad.append((iid, tag, tfq, where))
+    for key, targets in sorted(bindings.items()):
+        for path, tag in widgets.get(key, []):
+            for expected, where in sorted(targets):
+                if expected == tag or expected in ancestors(tag, cp):
+                    checked += 1
+                else:
+                    bad.append((key[1], tag, expected, f"{where} ↔ {path}"))
 
+    print(f"布局控件转型检查 {checked + len(bad)} 处，未匹配布局的绑定 {len(bindings.keys() - widgets.keys())} 个")
+    # 手表版首页与登录页精简了手机专属控件，Java 端有判空或占位处理。
+    optional = {("activity_login_watch", "cbShowKey")} | {
+        ("activity_main_watch", name) for name in
+        ("flScreen", "ivScreen", "svLog", "tvAccount", "tvLastMsg", "tvLog", "tvMicHint", "vTap", "orbit")
+    }
+    missing = bindings.keys() - widgets.keys() - optional
+    if missing:
+        print("FAIL 缺少绑定控件", sorted(missing))
+        return 1
+    if not checked and not bad:
+        print("FAIL 未覆盖任何控件转型")
+        return 1
     if bad:
         print("发现 %d 处不一致（布局控件与 Java 转型不是同一类型，也不是其祖先——运行时会 ClassCastException）：" % len(bad))
         for iid, tag, tfq, where in bad:

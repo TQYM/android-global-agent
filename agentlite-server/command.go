@@ -65,17 +65,23 @@ type DeviceCommand struct {
 }
 
 // 指令在内存中流转（瞬态），另落一份审计流水。
+type commandTarget struct{ account, device string }
+
 type commandStore struct {
-	mu   sync.Mutex
-	byID map[string]*DeviceCommand
+	// 与 byID 共享指令对象，始终在同一把锁内更新。
+	pending   map[commandTarget]map[string]*DeviceCommand
+	nextSweep time.Time
+	mu        sync.Mutex
+	byID      map[string]*DeviceCommand
 	// 限流：account_id -> 最近下发时间戳，防止一个账号刷爆目标设备
 	recent map[string][]time.Time
 }
 
 func newCommandStore() *commandStore {
 	return &commandStore{
-		byID:   map[string]*DeviceCommand{},
-		recent: map[string][]time.Time{},
+		pending: make(map[commandTarget]map[string]*DeviceCommand),
+		byID:    map[string]*DeviceCommand{},
+		recent:  map[string][]time.Time{},
 	}
 }
 
@@ -131,7 +137,13 @@ func (s *Store) CreateCommand(accountID, fromDevice, toDevice, task string) (*De
 		Status: cmdStatusPending, CreatedAt: now, UpdatedAt: now,
 		ExpiresAt: now.Add(CommandTTL),
 	}
+	s.sweepCommandsLocked(now)
 	s.cmds.byID[id] = c
+	key := commandTarget{accountID, toDevice}
+	if s.cmds.pending[key] == nil {
+		s.cmds.pending[key] = make(map[string]*DeviceCommand)
+	}
+	s.cmds.pending[key][id] = c
 	s.auditCommand(c)
 	cp := *c
 	return &cp, nil
@@ -143,23 +155,14 @@ func (s *Store) PendingFor(accountID, deviceID string) []DeviceCommand {
 	defer s.cmds.mu.Unlock()
 
 	now := time.Now().UTC()
-	out := []DeviceCommand{}
-	s.pruneCommandResultsLocked(now)
-	for _, c := range s.cmds.byID {
-		if c.AccountID != accountID || c.ToDevice != deviceID {
-			continue
+	s.sweepCommandsLocked(now)
+	inbox := s.cmds.pending[commandTarget{accountID, deviceID}]
+	out := make([]DeviceCommand, 0, len(inbox))
+	for _, c := range inbox {
+		s.expireCommandLocked(c, now)
+		if c.Status == cmdStatusPending {
+			out = append(out, *c)
 		}
-		if c.Status != cmdStatusPending {
-			continue
-		}
-		if now.After(c.ExpiresAt) {
-			c.Status = cmdStatusExpired
-			c.UpdatedAt = now
-			c.Detail = "超过有效期未被领取"
-			s.auditCommand(c)
-			continue
-		}
-		out = append(out, *c)
 	}
 	return out
 }
@@ -175,7 +178,8 @@ func (s *Store) AckCommand(accountID, deviceID, commandID, status, detail string
 	s.cmds.mu.Lock()
 	defer s.cmds.mu.Unlock()
 
-	s.pruneCommandResultsLocked(time.Now().UTC())
+	now := time.Now().UTC()
+	s.sweepCommandsLocked(now)
 	c, ok := s.cmds.byID[commandID]
 	if !ok {
 		return nil, ErrCommandNotFound
@@ -186,17 +190,20 @@ func (s *Store) AckCommand(accountID, deviceID, commandID, status, detail string
 	if c.ToDevice != deviceID {
 		return nil, ErrNotTargetDevice
 	}
-	if c.Status == cmdStatusDone || c.Status == cmdStatusFailed || c.Status == cmdStatusExpired {
+	s.expireCommandLocked(c, now)
+	if c.Status == cmdStatusExpired || terminalExpired(c, now) {
+		return nil, ErrCommandNotFound
+	}
+	if c.Status == cmdStatusDone || c.Status == cmdStatusFailed {
 		if c.Status == status && c.Detail == truncate(detail, 256) {
 			cp := *c
 			return &cp, nil // 相同终态 ACK 重试不改写结果或延长保留期
 		}
 		return nil, ErrCommandConsumed
 	}
-	if c.Status == cmdStatusPending && time.Now().UTC().After(c.ExpiresAt) {
-		return nil, ErrCommandNotFound
+	if c.Status == cmdStatusPending {
+		s.removePendingLocked(c)
 	}
-	now := time.Now().UTC()
 	c.Status = status
 	c.Detail = truncate(detail, 256)
 	c.UpdatedAt = now
@@ -209,19 +216,54 @@ func (s *Store) AckCommand(accountID, deviceID, commandID, status, detail string
 func (s *Store) GetCommand(accountID, commandID string) (*DeviceCommand, error) {
 	s.cmds.mu.Lock()
 	defer s.cmds.mu.Unlock()
-	s.pruneCommandResultsLocked(time.Now().UTC())
+	now := time.Now().UTC()
+	s.sweepCommandsLocked(now)
 	c, ok := s.cmds.byID[commandID]
 	if !ok || c.AccountID != accountID {
+		return nil, ErrCommandNotFound
+	}
+	s.expireCommandLocked(c, now)
+	if terminalExpired(c, now) {
+		delete(s.cmds.byID, commandID)
 		return nil, ErrCommandNotFound
 	}
 	cp := *c
 	return &cp, nil
 }
 
-// pruneCommandResultsLocked 只淘汰超过查询保留期的终态，不重新投递。
-func (s *Store) pruneCommandResultsLocked(now time.Time) {
+func (s *Store) removePendingLocked(c *DeviceCommand) {
+	key := commandTarget{c.AccountID, c.ToDevice}
+	inbox := s.cmds.pending[key]
+	delete(inbox, c.CommandID)
+	if len(inbox) == 0 {
+		delete(s.cmds.pending, key)
+	}
+}
+
+func (s *Store) expireCommandLocked(c *DeviceCommand, now time.Time) {
+	if c.Status != cmdStatusPending || !now.After(c.ExpiresAt) {
+		return
+	}
+	s.removePendingLocked(c)
+	c.Status = cmdStatusExpired
+	c.UpdatedAt = c.ExpiresAt
+	c.Detail = "超过有效期未被领取"
+	s.auditCommand(c)
+}
+
+func terminalExpired(c *DeviceCommand, now time.Time) bool {
+	return (c.Status == cmdStatusDone || c.Status == cmdStatusFailed || c.Status == cmdStatusExpired) && now.Sub(c.UpdatedAt) > CommandResultTTL
+}
+
+// 读写目标指令时精确检查 TTL。全局扫描只回收无人再查询的记录，至多每分钟一次。
+func (s *Store) sweepCommandsLocked(now time.Time) {
+	if now.Before(s.cmds.nextSweep) {
+		return
+	}
+	s.cmds.nextSweep = now.Add(time.Minute)
 	for id, c := range s.cmds.byID {
-		if (c.Status == cmdStatusDone || c.Status == cmdStatusFailed || c.Status == cmdStatusExpired) && now.Sub(c.UpdatedAt) > CommandResultTTL {
+		s.expireCommandLocked(c, now)
+		if terminalExpired(c, now) {
 			delete(s.cmds.byID, id)
 		}
 	}

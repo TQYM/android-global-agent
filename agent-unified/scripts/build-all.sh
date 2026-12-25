@@ -31,11 +31,20 @@ for a in "$@"; do
   esac
 done
 
+if [ "$SKIP_SERVER" = 1 ] && [ "$SKIP_CLIENT" = 1 ]; then
+  echo "至少构建一端" >&2
+  exit 2
+fi
+
 hr() { printf '%s\n' "============================================================"; }
 step() { hr; echo "▶ $*"; hr; }
 
 DIST="$UNI/dist"
 mkdir -p "$DIST"
+# 构建中断时旧清单仍可用于排查，但不再允许拿它发布。
+touch "$DIST/.build-incomplete"
+NAME="agentlite-unified-${UNIFIED_VERSION}"
+outputs=()
 
 echo "整合版 $UNIFIED_VERSION   client $CLIENT_VERSION_NAME ($CLIENT_PACKAGE)  ↔  server $SERVER_VERSION"
 echo "服务端地址 $SYNC_URL    局域网端口 $LAN_PORT"
@@ -87,6 +96,7 @@ bash scripts/gen-client-env.sh
 if [ "$SKIP_CLIENT" = "0" ]; then
   step "④ 构建 Android 客户端"
   bash scripts/build-client.sh
+  outputs+=("$NAME-android.apk")
 else
   echo "（--skip-client：跳过客户端构建）"
 fi
@@ -94,20 +104,14 @@ fi
 # ⑤ 服务端
 if [ "$SKIP_SERVER" = "0" ]; then
   step "⑤ 构建同步服务端"
-  if ! bash scripts/build-server.sh; then
-    rc=$?
-    if [ "$rc" = "3" ]; then
-      echo "（本机无 Go 工具链 → 已跳过服务端构建；可在服务器上现编：bash deploy/deploy-server.sh）"
-    else
-      exit "$rc"
-    fi
-  fi
+  bash scripts/build-server.sh
+  outputs+=("$NAME-server-linux-amd64")
 else
   echo "（--skip-server：跳过服务端构建）"
 fi
 
 # ⑤.5 发布面泄露告警（非阻断）：dist/ 是发布件，内置开发者密钥等于把 Key 一起发出去
-if [ -f "$DIST/agentlite-unified-${UNIFIED_VERSION}-android.apk" ]; then
+if [ "$SKIP_CLIENT" = "0" ]; then
   step "⑤.5 发布面泄露自检"
   if python3 "$UNI/../tests/apk_readability.py" "$DIST/agentlite-unified-${UNIFIED_VERSION}-android.apk" 2>/dev/null | grep -q "发现 API Key"; then
     echo "!! 警告：本次 APK 内**内置了明文 API Key**（来自 local.env / agent-lite/dev.local 的借用）。" >&2
@@ -120,8 +124,8 @@ fi
 
 # ⑥ 发布清单
 step "⑥ 发布清单"
-python3 - "$DIST" "$UNI" <<'PY'
-import hashlib, json, os, subprocess, sys, datetime, glob
+python3 - "$DIST" "$UNI" "${outputs[@]}" <<'PY'
+import hashlib, json, os, subprocess, sys, datetime
 dist, uni = sys.argv[1], sys.argv[2]
 conf = {}
 for line in open(os.path.join(uni, "unified.conf"), encoding="utf-8"):
@@ -143,11 +147,10 @@ def sha256_file(p):
     return h.hexdigest()
 
 artifacts = []
-SKIP = {"SHA256SUMS", "RELEASE.json"}
-for p in sorted(glob.glob(os.path.join(dist, "*"))):
-    if (os.path.basename(p) in SKIP or p.endswith((".sha256", ".json", ".txt", ".tar.gz"))
-            or os.path.isdir(p)):
-        continue
+for name in sys.argv[3:]:
+    p = os.path.join(dist, name)
+    if not os.path.isfile(p) or not os.path.getsize(p):
+        sys.exit(f"缺少构建产物 {name}")
     artifacts.append({
         "file": os.path.basename(p),
         "bytes": os.path.getsize(p),
@@ -198,6 +201,7 @@ for a in artifacts:
     print("  %-58s %8.2f MB" % (a["file"], a["bytes"] / 1048576))
 PY
 
+rm "$DIST/.build-incomplete"
 hr
 echo "✓ 整合版构建完成   dist/"
 ls -1 "$DIST" | sed 's/^/    /'

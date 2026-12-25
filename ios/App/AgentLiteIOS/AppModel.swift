@@ -159,8 +159,12 @@ struct ServerConfigProvider {
     }
 
     func load() throws -> AgentLiteClient.Config {
-        let base = (Bundle.main.object(forInfoDictionaryKey: "AgentLiteBaseURL") as? String)
-            ?? ProcessInfo.processInfo.environment["AGENTLITE_BASE"]
+        // 优先级：环境变量 > Info.plist > 空。
+        // 环境变量放前面是**有意的**：Info.plist 里的 AgentLiteBaseURL 是随包出厂的默认
+        // 地址（生产环境），联调时必须能用 AGENTLITE_BASE 覆盖成环回/局域网地址。
+        // 反过来（先读 plist）的话，一旦包内有了这个键，环境变量就永远不生效，联调无门。
+        let base = ProcessInfo.processInfo.environment["AGENTLITE_BASE"]
+            ?? (Bundle.main.object(forInfoDictionaryKey: "AgentLiteBaseURL") as? String)
             ?? ""
         guard !base.isEmpty, let url = URL(string: base) else { throw ConfigError.missingBaseURL }
 

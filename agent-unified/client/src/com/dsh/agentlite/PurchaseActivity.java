@@ -88,7 +88,7 @@ public final class PurchaseActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        ElderUi.applyTheme(this);   // 手机：浅色大字主题（须在 setContentView 之前）
+        ElderUi.applyTheme(this);   // 手机：深色大字主题（须在 setContentView 之前）
         setContentView(R.layout.activity_purchase);
         prefs = new Prefs(this);
         akStore = new AkStore(this);

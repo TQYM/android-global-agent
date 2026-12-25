@@ -105,7 +105,8 @@ public class JSONObject {
     public JSONObject(String s) {
         if (!"{}".equals(s.trim())) throw new IllegalArgumentException("JSON 解析不在本测试范围");
     }
-    public JSONObject put(String k,Object v) { throw new UnsupportedOperationException(); }
+    public JSONObject put(String k,Object v) { return this; }
+    public String toString() { return "{}"; }
     public boolean has(String k) { return false; }
     public String optString(String k) { return ""; }
     public String optString(String k,String d) { return d; }
