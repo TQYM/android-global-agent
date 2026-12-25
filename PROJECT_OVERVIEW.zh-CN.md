@@ -2924,3 +2924,11 @@ adb shell "rm /sdcard/Android/data/com.dsh.agentlite/files/project_progress.txt"
 - 16:56 本地 make jvm 退出 0，取消竞态 1000 轮通过（源:测试）
 - 16:57 完成三页研究报告，修正中文字体并核验逐页预览（源:文件）
 - 16:57 终态: done（下载目录已另存 Word、PDF 和测试记录，原件保留）（源:命令:cmp）
+
+### 2026-12-25 16:48 +08 · 项目:repo +agent-lite +agentlite-server +ios · 会话:eb65c2ae · COUI 分支兼容性核查与本地提交
+- 16:49 核查 PR：上游无开放 PR，#5 已合并；最新贡献为 huihiya 分支 feat/agent-lite-coui-17-ui@8383a3d（源:命令:gh pr list；git fetch）
+- 16:52 试合并：COUI 分支（基于 e4336e6）与本地 121 文件未提交累积工作冲突 44 处/22 路径（源:命令:git merge-tree）
+- 16:55 复核 COUI 自身：临时工作树 make check 全绿、APK 构建 exit 0；套本地新版门禁 3 项失败（适老化/控件/构建回归）（源:测试）
+- 16:56 判定 COUI 与本地 12-14 版 UI 及新版门禁不兼容，不合入不覆盖；本地终态 make check 全绿、APK 19,629,932 字节、镜像一致（源:命令:make check；build-mac.sh）
+- 16:58 提交 92c8190「feat(agent-lite): 落地 intent/策略闸门/任务取消与适老化科幻仪表界面」（121 文件，含镜像）（源:命令:git commit）
+- 16:59 终态: done（本地累积工作已提交 92c8190，未推送；COUI 分支未合并，待作者基于新 main 重做）
