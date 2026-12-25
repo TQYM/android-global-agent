@@ -12,6 +12,8 @@ import android.view.RoundedCorner;
 import android.view.View;
 import android.view.WindowInsets;
 
+import com.dsh.agentlite.coui.CouiThemeEngine;
+
 /**
  * 原生全屏曲面贴合呼吸灯（拒绝生硬的预设直角长方形）：
  * 1. 在 API 31+ 自动通过 WindowInsets 读取物理屏幕四角的真实圆角曲率（RoundedCorner.getRadius()），
@@ -43,7 +45,12 @@ public class ScreenGlowView extends View {
 
     private void init() {
         setWillNotDraw(false);
-        glowColor = MonetColors.accent(getContext());
+        if (ElderUi.enabled(getContext())) {
+            boolean dark = CouiThemeEngine.isDark(getContext());
+            glowColor = CouiThemeEngine.palette(getContext()).accentText(dark);
+        } else {
+            glowColor = MonetColors.accent(getContext());
+        }
 
         paintOuter.setStyle(Paint.Style.STROKE);
         paintOuter.setStrokeCap(Paint.Cap.ROUND);

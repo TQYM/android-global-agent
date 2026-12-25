@@ -6,6 +6,7 @@ import android.Manifest;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -13,6 +14,8 @@ import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.TextView;
+
+import com.dsh.agentlite.coui.CouiThemeEngine;
 
 /**
  * 系统级长按召唤助手界面（透明悬浮底抽屉）。
@@ -35,8 +38,20 @@ public class AssistActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        ElderUi.applyTranslucentTheme(this);   // 手机：深色大字的透明抽屉主题
+        ElderUi.applyTranslucentTheme(this);   // 手机：COUI 17 透明底部抽屉主题
         setContentView(R.layout.activity_assist);
+        if (ElderUi.enabled(this)) {
+            boolean dark = CouiThemeEngine.isDark(this);
+            CouiThemeEngine.applyTree(findViewById(R.id.assistRoot), this,
+                    dark, CouiThemeEngine.palette(this));
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && getWindow() != null) {
+                try {
+                    getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND);
+                    getWindow().getAttributes().setBlurBehindRadius(dark ? 44 : 32);
+                    getWindow().setAttributes(getWindow().getAttributes());
+                } catch (Throwable ignored) { }
+            }
+        }
 
         prefs = new Prefs(this);
         tvHint = findViewById(R.id.tvAssistHint);
@@ -89,7 +104,11 @@ public class AssistActivity extends Activity {
         if (recorder.start()) {
             tvHint.setText("我在听，请说…说完点下面红色的「说完了」");
             btnMic.setText("说完了");
-            btnMic.setBackgroundResource(R.drawable.btn_elder_danger);
+            if (ElderUi.enabled(this)) {
+                CouiThemeEngine.styleDangerButton(btnMic, this, CouiThemeEngine.isDark(this));
+            } else {
+                btnMic.setBackgroundResource(R.drawable.btn_elder_danger);
+            }
             btnMic.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_elder_stop, 0, 0, 0);
         } else {
             tvHint.setText("麦克风打不开，请检查是否允许了麦克风权限，也可以直接打字");
@@ -102,7 +121,12 @@ public class AssistActivity extends Activity {
         tvHint.setText("正在听懂您说的话，请稍等…");
         btnMic.setText("正在识别…");
         btnMic.setEnabled(false);
-        btnMic.setBackgroundResource(R.drawable.btn_elder_primary);
+        if (ElderUi.enabled(this)) {
+            CouiThemeEngine.stylePrimaryButton(btnMic, this,
+                    CouiThemeEngine.isDark(this), CouiThemeEngine.palette(this));
+        } else {
+            btnMic.setBackgroundResource(R.drawable.btn_elder_primary);
+        }
         new Thread(() -> {
             try {
                 // 转写走统一入口：本地离线 whisper 优先，其次端点，最后主模型音频
@@ -133,7 +157,12 @@ public class AssistActivity extends Activity {
     private void resetMic() {
         btnMic.setEnabled(true);
         btnMic.setText("我要说话");
-        btnMic.setBackgroundResource(R.drawable.btn_elder_primary);
+        if (ElderUi.enabled(this)) {
+            CouiThemeEngine.stylePrimaryButton(btnMic, this,
+                    CouiThemeEngine.isDark(this), CouiThemeEngine.palette(this));
+        } else {
+            btnMic.setBackgroundResource(R.drawable.btn_elder_primary);
+        }
         btnMic.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_elder_mic, 0, 0, 0);
     }
 

@@ -9,13 +9,13 @@
     </item>
     <item android:state_pressed="true">
         <shape android:shape="rectangle">
-            <solid android:color="@color/elder_voice_pressed"/>
+            <solid android:color="@color/elder_primary_pressed"/>
             <corners android:radius="@dimen/elder_radius_card"/>
         </shape>
     </item>
     <item>
         <shape android:shape="rectangle">
-            <solid android:color="@color/elder_voice"/>
+            <solid android:color="@color/elder_primary"/>
             <corners android:radius="@dimen/elder_radius_card"/>
         </shape>
     </item>

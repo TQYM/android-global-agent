@@ -3,6 +3,7 @@
 <!-- 手机控制台。手表独立布局，调试容器保留绑定。 -->
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/rootLayout"
+    android:tag="coui_page"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/elder_bg"
@@ -23,12 +24,11 @@
         android:layout_height="wrap_content"
         android:gravity="center_vertical">
         <TextView
+            android:id="@+id/tvBrand"
             style="@style/Elder.Text.Title"
             android:layout_width="0dp"
             android:layout_weight="1"
             android:layout_height="wrap_content"
-            android:fontFamily="sans-serif-condensed"
-            android:letterSpacing="0.06"
             android:textSize="@dimen/elder_text_section"
             android:gravity="center_vertical"
             android:drawableStart="@drawable/ic_flight_mark"
@@ -51,6 +51,7 @@
 
     <LinearLayout
         style="@style/Elder.Card"
+        android:tag="coui_card"
         android:orientation="horizontal"
         android:layout_marginTop="4dp"
         android:padding="0dp"
@@ -66,7 +67,9 @@
             android:paddingTop="16dp"
             android:paddingBottom="16dp">
             <TextView
+                android:id="@+id/tvStatusLabel"
                 style="@style/Elder.Text.Note"
+                android:tag="coui_text_keep"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:fontFamily="monospace"
@@ -83,9 +86,10 @@
                 android:text="检查中"/>
             <TextView
                 android:id="@+id/tvA11y"
+                android:tag="coui_text_keep"
                 android:minHeight="@dimen/elder_touch"
                 style="@style/Elder.Text.Note"
-                android:layout_marginTop="6dp"
+                android:layout_marginTop="10dp"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:gravity="center_vertical"
@@ -111,6 +115,7 @@
         <!-- 连接无障碍服务：无障碍未开启时置顶显示 -->
         <LinearLayout
             android:id="@+id/a11yBanner"
+            android:tag="coui_warn_card"
             android:orientation="vertical"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -120,6 +125,7 @@
             android:visibility="gone">
             <TextView
                 style="@style/Elder.Text.Section"
+                android:tag="coui_text_warn"
                 android:textColor="@color/elder_warn_text"
                 android:drawableStart="@drawable/ic_elder_warning"
                 android:drawableTint="@color/elder_warn_text"
@@ -130,6 +136,7 @@
                 android:layout_height="wrap_content"/>
             <TextView
                 style="@style/Elder.Text"
+                android:tag="coui_text_warn"
                 android:textColor="@color/elder_warn_text"
                 android:layout_marginTop="@dimen/elder_gap_s"
                 android:id="@+id/connectionHelp"
@@ -139,6 +146,7 @@
             <Button
                 android:id="@+id/btnA11yBanner"
                 style="@style/Elder.Button.Primary"
+                android:tag="coui_btn_primary"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="@dimen/elder_gap"
@@ -173,7 +181,7 @@
             <Button
                 android:id="@+id/btnMic"
                 style="@style/Elder.Button.Primary"
-                android:background="@drawable/btn_elder_voice"
+                android:tag="coui_btn_primary"
                 android:layout_width="0dp"
                 android:layout_weight="1"
                 android:layout_height="wrap_content"
@@ -185,6 +193,7 @@
             <Button
                 android:id="@+id/btnRun"
                 style="@style/Elder.Button.Primary"
+                android:tag="coui_btn_primary"
                 android:layout_width="0dp"
                 android:layout_weight="1"
                 android:layout_height="wrap_content"
@@ -198,6 +207,8 @@
         <TextView
             android:id="@+id/tvMicHint"
             style="@style/Elder.Text.Note"
+            android:tag="coui_text_secondary"
+            android:gravity="center_horizontal"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="@dimen/elder_gap_s"
@@ -206,6 +217,7 @@
         <TextView
             android:id="@+id/tvLastMsg"
             style="@style/Elder.Text"
+            android:tag="coui_text_keep"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="@dimen/elder_gap"
@@ -217,6 +229,7 @@
         <!-- 试试这样说：点一下只填进输入框，不会直接执行 -->
         <TextView
             style="@style/Elder.Text.Note"
+            android:tag="coui_text_secondary"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="@dimen/elder_gap"
@@ -273,11 +286,16 @@
 
         <!-- 任务管理：一个功能一块，标题 + 一句话说明 -->
         <TextView
-            style="@style/Elder.Text.Section"
+            style="@style/Elder.Text.GroupTitle"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/elder_gap"
             android:text="任务管理"/>
+        <LinearLayout
+            style="@style/Elder.Card.Group"
+            android:tag="coui_card"
+            android:orientation="vertical"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
         <!--
           入口块结构：可点容器（id 保留在容器上，Java 绑定不变）+ 图标 + 标题 / 说明两行。
           改版前是一个 Button 里用 \n 硬换行，标题与说明同为 20sp 同字重，层级只能靠换行伪造，
@@ -308,6 +326,7 @@
                     android:text="执行记录"/>
                 <TextView
                     style="@style/Elder.Tile.Desc"
+                    android:tag="coui_text_secondary"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:importantForAccessibility="no"
@@ -336,6 +355,7 @@
                     android:text="授权管理"/>
                 <TextView
                     style="@style/Elder.Tile.Desc"
+                    android:tag="coui_text_secondary"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:importantForAccessibility="no"
@@ -364,6 +384,7 @@
                     android:text="应用限制"/>
                 <TextView
                     style="@style/Elder.Tile.Desc"
+                    android:tag="coui_text_secondary"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:importantForAccessibility="no"
@@ -392,6 +413,7 @@
                     android:text="记忆管理"/>
                 <TextView
                     style="@style/Elder.Tile.Desc"
+                    android:tag="coui_text_secondary"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:importantForAccessibility="no"
@@ -399,10 +421,13 @@
             </LinearLayout>
         </LinearLayout>
 
+        </LinearLayout>
+
         <!-- 账号：未登录 / 失效时点这里直接进登录页；已登录点这里看额度 -->
         <TextView
             android:id="@+id/tvAccount"
             style="@style/Elder.Text"
+            android:tag="coui_text_keep"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="@dimen/elder_gap"

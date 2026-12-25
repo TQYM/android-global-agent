@@ -8,6 +8,9 @@ import android.graphics.Path;
 import android.util.AttributeSet;
 import android.view.View;
 
+import com.dsh.agentlite.coui.CouiSpecs;
+import com.dsh.agentlite.coui.CouiThemeEngine;
+
 /** 手机状态图。沿轨道的标记只随状态切换，无定时刷新。文本状态由相邻控件朗读。 */
 public final class OrbitView extends View {
     private final Paint ink = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -41,14 +44,23 @@ public final class OrbitView extends View {
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
         float scale = Math.min(getWidth() / 184f, getHeight() / 160f);
-        int signal = getContext().getColor(!connected ? R.color.elder_err_text
-                : running ? R.color.elder_ok_text : R.color.elder_primary);
+        boolean dark = CouiThemeEngine.isDark(getContext());
+        CouiSpecs.PaletteSpec palette = CouiThemeEngine.palette(getContext());
+        int signal = !connected ? CouiThemeEngine.errText(dark)
+                : running ? CouiThemeEngine.okText(dark) : palette.accentText(dark);
+        // COUI 17：浅色用轻灰轨道 + 主题色信号，OLED 深色保留深空球体 + 高亮主题信号。
+        int dotColor = dark ? 0xff495861 : 0xffCDD6E1;
+        int tickMajor = dark ? 0xffa3b4bd : 0xff94A6B8;
+        int tickMinor = dark ? 0xff52636b : 0xffC5D0DC;
+        int orbFill = dark ? 0xff10171b : 0xffF1F4F8;
+        int gridColor = dark ? 0xff729098 : 0xffB7C4D2;
+        int rimColor = dark ? 0xffadc3cc : 0xffC4D0DC;
         canvas.save();
         canvas.translate(getWidth() * .48f, getHeight() * .5f);
         canvas.scale(scale, scale);
         ink.setStyle(Paint.Style.STROKE);
         ink.setStrokeWidth(.8f);
-        ink.setColor(0xff495861);
+        ink.setColor(dotColor);
         for (int i = -80; i <= 80; i += 20) {
             for (int j = -60; j <= 60; j += 20) {
                 if (i*i + j*j > 4800) {
@@ -59,7 +71,7 @@ public final class OrbitView extends View {
         }
         canvas.save();
         for (int i = 0; i < 90; i++) {
-            ink.setColor(i % 5 == 0 ? 0xffa3b4bd : 0xff52636b);
+            ink.setColor(i % 5 == 0 ? tickMajor : tickMinor);
             canvas.drawLine(0, -65, 0, i % 5 == 0 ? -71 : -67, ink);
             canvas.rotate(4);
         }
@@ -69,13 +81,13 @@ public final class OrbitView extends View {
         ink.setStrokeWidth(1.2f);
         canvas.drawOval(-89, -20, 89, 20, ink);
         ink.setStyle(Paint.Style.FILL);
-        ink.setColor(0xff10171b);
+        ink.setColor(orbFill);
         canvas.drawCircle(0, 0, 48, ink);
         ink.setStyle(Paint.Style.STROKE);
-        ink.setColor(0xff729098);
+        ink.setColor(gridColor);
         ink.setStrokeWidth(.65f);
         canvas.drawPath(grid, ink);
-        ink.setColor(0xffadc3cc);
+        ink.setColor(rimColor);
         canvas.drawCircle(0, 0, 48, ink);
         ink.setColor(signal);
         ink.setStrokeWidth(1.6f);

@@ -6,6 +6,7 @@ import android.animation.TimeInterpolator;
 import android.app.Activity;
 import android.content.Intent;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -20,6 +21,10 @@ import android.widget.Toast;
 
 import java.util.ArrayList;
 import java.util.List;
+
+import com.dsh.agentlite.coui.CouiPressFeedback;
+import com.dsh.agentlite.coui.CouiSpecs;
+import com.dsh.agentlite.coui.CouiThemeEngine;
 
 /**
  * 充值页：跳 DeepSeek 官方充值 → 控制台创建 API Key → 回本页粘贴校验。
@@ -88,7 +93,10 @@ public final class PurchaseActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        ElderUi.applyTheme(this);   // 手机：深色大字主题（须在 setContentView 之前）
+        if (ElderUi.enabled(this) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            getWindow().setDecorFitsSystemWindows(false);
+        }
+        ElderUi.applyTheme(this);   // 手机：COUI 17 浅色/OLED 深色大字主题（须在 setContentView 之前）
         setContentView(R.layout.activity_purchase);
         prefs = new Prefs(this);
         akStore = new AkStore(this);
@@ -98,6 +106,23 @@ public final class PurchaseActivity extends Activity {
             LinearLayout content = findViewById(R.id.purchaseContent);
             if (content != null) {
                 content.setPadding(edge, content.getPaddingTop(), edge, content.getPaddingBottom());
+            }
+        } else {
+            View root = findViewById(R.id.rootPurchase);
+            if (root != null) {
+                root.setOnApplyWindowInsetsListener((v, insets) -> {
+                    int top = insets.getSystemWindowInsetTop();
+                    int bottom = insets.getSystemWindowInsetBottom();
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        int ime = insets.getInsets(android.view.WindowInsets.Type.ime()).bottom;
+                        int nav = insets.getInsets(android.view.WindowInsets.Type.navigationBars()).bottom;
+                        bottom = Math.max(bottom, Math.max(ime, nav));
+                    }
+                    v.setPadding(0, top, 0, bottom);
+                    return insets.consumeSystemWindowInsets();
+                });
+                CouiThemeEngine.applyTree(root, this,
+                        CouiThemeEngine.isDark(this), CouiThemeEngine.palette(this));
             }
         }
 
@@ -115,9 +140,11 @@ public final class PurchaseActivity extends Activity {
         findViewById(R.id.btnBack).setOnClickListener(v -> finish());
         findViewById(R.id.btnPay).setOnClickListener(v -> openOfficialBuyPage());
         findViewById(R.id.btnCancel).setOnClickListener(v -> onSecondaryAction());
-        pressFeedback(findViewById(R.id.btnBack));
-        pressFeedback(findViewById(R.id.btnPay));
-        pressFeedback(findViewById(R.id.btnCancel));
+        if (!ElderUi.enabled(this)) {
+            pressFeedback(findViewById(R.id.btnBack));
+            pressFeedback(findViewById(R.id.btnPay));
+            pressFeedback(findViewById(R.id.btnCancel));
+        }
 
         // 旧的订单记录区块（兑换码时代）与本流程无关，隐藏而非删布局（保留可回退）。
         // 隐藏的是整个 orderArea：改版后「订单记录（旧链路，已废弃）」标题没有 id，
@@ -173,16 +200,17 @@ public final class PurchaseActivity extends Activity {
     }
 
     private View infoCard(String title, String detail) {
+        boolean dark = ElderUi.enabled(this) && CouiThemeEngine.isDark(this);
         LinearLayout card = card();
         TextView t = new TextView(this);
         t.setText(title);
-        t.setTextColor(getColor(R.color.elder_text));
+        t.setTextColor(CouiThemeEngine.textPrimary(dark));
         textSize(t, R.dimen.elder_text_body);
         t.setTypeface(null, android.graphics.Typeface.BOLD);
         card.addView(t);
         TextView d = new TextView(this);
         d.setText(detail);
-        d.setTextColor(getColor(R.color.elder_text_2));
+        d.setTextColor(CouiThemeEngine.textSecondary(dark));
         textSize(d, R.dimen.elder_text_small);
         d.setPadding(0, dimen(R.dimen.space_xs), 0, 0);
         card.addView(d);
@@ -190,17 +218,19 @@ public final class PurchaseActivity extends Activity {
     }
 
     private View buyCard(String name, String note) {
+        boolean dark = ElderUi.enabled(this) && CouiThemeEngine.isDark(this);
+        CouiSpecs.PaletteSpec palette = CouiThemeEngine.palette(this);
         LinearLayout card = card();
         TextView t = new TextView(this);
         t.setText(name);
-        t.setTextColor(getColor(R.color.elder_text));
+        t.setTextColor(CouiThemeEngine.textPrimary(dark));
         textSize(t, R.dimen.elder_text_section);
         t.setTypeface(null, android.graphics.Typeface.BOLD);
         card.addView(t);
 
         TextView d = new TextView(this);
         d.setText(note + "　·　点击后跳到 DeepSeek 官方充值页");
-        d.setTextColor(getColor(R.color.elder_text_2));
+        d.setTextColor(CouiThemeEngine.textSecondary(dark));
         textSize(d, R.dimen.elder_text_small);
         d.setPadding(0, dimen(R.dimen.space_xs), 0, dimen(R.dimen.space_s));
         card.addView(d);
@@ -208,8 +238,6 @@ public final class PurchaseActivity extends Activity {
         Button buy = new Button(this);
         buy.setText("去官方页面购买");
         buy.setAllCaps(false);   // 平台主题默认把按钮文字转全大写（真机实测「保存 ACCESSKEY」）
-        buy.setBackgroundResource(R.drawable.btn_elder_secondary);
-        buy.setTextColor(getColor(R.color.elder_primary));
         textSize(buy, R.dimen.elder_text_body);
         buy.setTypeface(null, android.graphics.Typeface.BOLD);
         buy.setStateListAnimator(null);
@@ -217,7 +245,13 @@ public final class PurchaseActivity extends Activity {
         // 适老化：按钮至少 64dp 高、允许换行（系统字体放大后不被截成「去官方页…」）
         buy.setMinHeight(dimen(R.dimen.elder_touch));
         buy.setOnClickListener(v -> openOfficialBuyPage());
-        pressFeedback(buy);
+        if (ElderUi.enabled(this)) {
+            CouiThemeEngine.styleSecondaryButton(buy, this, dark, palette);
+        } else {
+            buy.setBackgroundResource(R.drawable.btn_elder_secondary);
+            buy.setTextColor(getColor(R.color.elder_primary));
+            pressFeedback(buy);
+        }
         card.addView(buy);
         return card;
     }
@@ -225,8 +259,7 @@ public final class PurchaseActivity extends Activity {
     /**
      * 档位卡片（动态生成，位于「③ 在官方页面购买」卡片**内部**）。
      *
-     * <p>用 bg_card_inner 而非 bg_card：嵌套卡片若与外层同色就分不出边界，
-     * 内层必须抬高一档容器色。
+     * <p>用 COUI 16dp 超椭圆内嵌软灰瓷砖与外层 24dp 卡片分层。
      */
     private LinearLayout card() {
         LinearLayout card = new LinearLayout(this);
@@ -234,7 +267,12 @@ public final class PurchaseActivity extends Activity {
         int padH = dimen(R.dimen.elder_card_padding);
         int padV = dimen(R.dimen.elder_gap);
         card.setPadding(padH, padV, padH, padV);
-        card.setBackgroundResource(R.drawable.bg_elder_card_inner);
+        boolean dark = ElderUi.enabled(this) && CouiThemeEngine.isDark(this);
+        if (ElderUi.enabled(this)) {
+            CouiThemeEngine.styleInnerTile(card, this, dark);
+        } else {
+            card.setBackgroundResource(R.drawable.bg_elder_card_inner);
+        }
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         lp.bottomMargin = dimen(R.dimen.elder_gap_s);
@@ -416,9 +454,10 @@ public final class PurchaseActivity extends Activity {
     }
 
     private void msg(String text, boolean error) {
+        boolean dark = ElderUi.enabled(this) && CouiThemeEngine.isDark(this);
         tvMsg.setText(text);
-        tvMsg.setTextColor(getColor(error ? R.color.elder_err_text
-                : R.color.elder_text));
+        tvMsg.setTextColor(error ? CouiThemeEngine.errText(dark)
+                : CouiThemeEngine.textPrimary(dark));
         fadeIn(tvMsg);
     }
 

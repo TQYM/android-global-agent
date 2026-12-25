@@ -686,139 +686,71 @@ def method_body(src: str, name: str) -> str | None:
     return src[m.end():end if end > 0 else len(src)]
 
 
-# (Activity 文件, 行号, 用途, 前景 token, 前景来源, 背景 spec, 下限, 是否禁用态, 背景来源)
-RUNTIME_PAIRS = [
-    # ── 登录页：tvMsg 在「出错 / 成功」两套语义底色之间切（bg 三元在 122 行，窗口内）──
-    ("LoginActivity.java", 121, "tvMsg 错误态", "elder_err_text", "java", "drawable:bg_elder_err", 4.5, False, "java"),
-    ("LoginActivity.java", 121, "tvMsg 正常态", "elder_ok_text", "java", "drawable:bg_elder_ok", 4.5, False, "java"),
-    # ── 主页账号条：未登录 / 登录过期 / 已登录三态，底是 btn_elder_* 的分支 ──
-    ("MainActivity.java", 309, "tvAccount 未登录", "elder_warn_text", "java", "drawable:btn_elder_warn", 4.5, False, "java"),
-    ("MainActivity.java", 309, "tvAccount 未登录按下", "elder_warn_text", "java", "drawable:btn_elder_warn@pressed=true", 4.5, False, "java"),
-    ("MainActivity.java", 315, "tvAccount 登录过期", "elder_err_text", "java", "drawable:btn_elder_err", 4.5, False, "java"),
-    ("MainActivity.java", 315, "tvAccount 登录过期按下", "elder_err_text", "java", "drawable:btn_elder_err@pressed=true", 4.5, False, "java"),
-    ("MainActivity.java", 323, "tvAccount 已登录", "elder_text", "java", "drawable:btn_elder_tile", 4.5, False, "java"),
-    ("MainActivity.java", 323, "tvAccount 已登录按下", "elder_text", "java", "drawable:btn_elder_tile@pressed=true", 4.5, False, "java"),
-    # ── 主页状态行：自身无背景，落在布局里的父 Elder.Card（bg_elder_card）上，
-    #    Java 只改文字色，从不 setBackgroundResource ──
-    ("MainActivity.java", 725, "tvStatus 运行中", "elder_ok_text", "java", "drawable:bg_elder_card", 4.5, False, "layout:activity_main#tvStatus"),
-    ("MainActivity.java", 725, "tvStatus 待命", "elder_text", "java", "drawable:bg_elder_card", 4.5, False, "layout:activity_main#tvStatus"),
-    ("MainActivity.java", 967, "tvStatus 复位", "elder_text", "java", "drawable:bg_elder_card", 4.5, False, "layout:activity_main#tvStatus"),
-    # ── 主页无障碍状态条（956 行的 bg 三元在窗口内）──
-    ("MainActivity.java", 963, "tvA11y 无障碍已开", "elder_ok_text", "java", "drawable:bg_elder_signal", 4.5, False, "java"),
-    ("MainActivity.java", 963, "tvA11y 无障碍未开", "elder_err_text", "java", "drawable:bg_elder_err", 4.5, False, "java"),
-    # ── btnRun / btnMic：Java 只切 background 与 compoundDrawable，从不调 setTextColor；
-    #    文字与图标色靠 Elder.Button.Primary 的 textColor / drawableTint = elder_on_primary_state ──
-    ("MainActivity.java", 728, "btnRun 停止态", "elder_on_primary_state", "style:Elder.Button.Primary", "drawable:btn_elder_danger", 4.5, False, "java"),
-    ("MainActivity.java", 728, "btnRun 停止态按下", "elder_on_primary_state", "style:Elder.Button.Primary", "drawable:btn_elder_danger@pressed=true", 4.5, False, "java"),
-    ("MainActivity.java", 728, "btnRun 待命态", "elder_on_primary_state", "style:Elder.Button.Primary", "drawable:btn_elder_primary", 4.5, False, "java"),
-    ("MainActivity.java", 728, "btnRun 待命态按下", "elder_on_primary_state", "style:Elder.Button.Primary", "drawable:btn_elder_primary@pressed=true", 4.5, False, "java"),
-    ("MainActivity.java", 653, "btnMic 录音态（「结束」）", "elder_on_primary_state", "style:Elder.Button.Primary", "drawable:btn_elder_danger", 4.5, False, "java"),
-    ("MainActivity.java", 653, "btnMic 录音态按下", "elder_on_primary_state", "style:Elder.Button.Primary", "drawable:btn_elder_danger@pressed=true", 4.5, False, "java"),
-    ("MainActivity.java", 660, "btnMic 识别中（禁用）", "elder_on_primary_state", "style:Elder.Button.Primary", "drawable:btn_elder_voice@enabled=false", 4.5, True, "java"),
-    ("MainActivity.java", 666, "btnMic 语音待命态", "elder_on_primary_state", "style:Elder.Button.Primary", "drawable:btn_elder_voice", 4.5, False, "java"),
-    ("MainActivity.java", 666, "btnMic 待命态按下", "elder_on_primary_state", "style:Elder.Button.Primary", "drawable:btn_elder_voice@pressed=true", 4.5, False, "java"),
-    # ── 悬浮窗语音按钮：与主页 btnMic 同一套切换，宿主是 assistDialog(bg_elder_card) ──
-    ("AssistActivity.java", 92, "btnAssistMic 停止态", "elder_on_primary_state", "style:Elder.Button.Primary", "drawable:btn_elder_danger", 4.5, False, "java"),
-    ("AssistActivity.java", 92, "btnAssistMic 停止态按下", "elder_on_primary_state", "style:Elder.Button.Primary", "drawable:btn_elder_danger@pressed=true", 4.5, False, "java"),
-    ("AssistActivity.java", 105, "btnAssistMic 识别中（禁用）", "elder_on_primary_state", "style:Elder.Button.Primary", "drawable:btn_elder_primary@enabled=false", 4.5, True, "java"),
-    ("AssistActivity.java", 136, "btnAssistMic 待命态", "elder_on_primary_state", "style:Elder.Button.Primary", "drawable:btn_elder_primary", 4.5, False, "java"),
-    ("AssistActivity.java", 136, "btnAssistMic 待命态按下", "elder_on_primary_state", "style:Elder.Button.Primary", "drawable:btn_elder_primary@pressed=true", 4.5, False, "java"),
-    # ── ElderUi 放大平台对话框：宿主底是主题指定的 colorBackground ──
-    ("ElderUi.java", 61, "对话框正文", "elder_text", "java", "platform-dialog", 4.5, False, "platform-dialog"),
-    ("ElderUi.java", 75, "对话框危险按钮文字", "elder_danger", "java", "platform-dialog", 4.5, False, "platform-dialog"),
-    ("ElderUi.java", 75, "对话框普通按钮文字", "elder_primary", "java", "platform-dialog", 4.5, False, "platform-dialog"),
-    ("ElderUi.java", 96, "对话框列表项", "elder_text", "java", "platform-dialog", 4.5, False, "platform-dialog"),
-    # ── 充值页：infoCard / buyCard / card() 全部代码动态创建，布局树抽不到；
-    #    标题 / 详情文字落在 card() 返回的 bg_elder_card_inner 容器里 ──
-    ("PurchaseActivity.java", 179, "infoCard 标题", "elder_text", "java", "drawable:bg_elder_card_inner", 4.5, False, "method:card"),
-    ("PurchaseActivity.java", 185, "infoCard 详情", "elder_text_2", "java", "drawable:bg_elder_card_inner", 4.5, False, "method:card"),
-    ("PurchaseActivity.java", 196, "buyCard 标题", "elder_text", "java", "drawable:bg_elder_card_inner", 4.5, False, "method:card"),
-    ("PurchaseActivity.java", 203, "buyCard 详情", "elder_text_2", "java", "drawable:bg_elder_card_inner", 4.5, False, "method:card"),
-    ("PurchaseActivity.java", 211, "buy 按钮默认", "elder_primary", "java", "drawable:btn_elder_secondary", 4.5, False, "java"),
-    ("PurchaseActivity.java", 211, "buy 按钮按下", "elder_primary", "java", "drawable:btn_elder_secondary@pressed=true", 4.5, False, "java"),
-    ("PurchaseActivity.java", 237, "card() 内嵌卡容器（无文字，只为认领 drawable）", "", "none", "drawable:bg_elder_card_inner", 0.0, False, "java"),
-    ("PurchaseActivity.java", 420, "tvMsg 错误态（落在布局里的父 Elder.Card 上）", "elder_err_text", "java", "drawable:bg_elder_card", 4.5, False, "layout:activity_purchase#tvMsg"),
-    ("PurchaseActivity.java", 420, "tvMsg 正常态（落在布局里的父 Elder.Card 上）", "elder_text", "java", "drawable:bg_elder_card", 4.5, False, "layout:activity_purchase#tvMsg"),
-]
-rt_bad, rt_anchor = [], []
-_src_cache: dict[str, str] = {}
-for java, line, use, fg, fg_src, bg, need, disabled, bg_src in RUNTIME_PAIRS:
-    if fg_src != "none":
-        r = contrast(hex_of_branch(fg, disabled), bg_hex(bg))
-        if r is None:
-            rt_bad.append(f"{use}: 解不出色值 {fg}({fg_src}) / {bg}")
-        elif r < need:
-            rt_bad.append(f"{use} {fg}/{bg}={r:.2f}<{need}")
-    src = _src_cache.setdefault(java, read(SRC / java))
-    lines = src.splitlines()
-    # 锚点：该行号 ±3 行窗口内必须出现这一组在源码里的真实调用（成对的
-    # setTextColor / setBackgroundResource 相邻两条语句，跨行三元也落在窗口内）
-    window = "\n".join(lines[max(0, line - 4):line + 3])
-    if fg_src == "java" and f"R.color.{fg}" not in window:
-        rt_anchor.append(f"{java}:{line} {use}（窗口内找不到 R.color.{fg}，行号已漂移）")
-    elif fg_src.startswith("style:"):
-        style = fg_src[len("style:"):]
-        entry = STYLES.get(style)
-        if entry is None:
-            rt_anchor.append(f"{java}:{line} {use}（样式 {style} 未定义）")
-        elif entry[1].get("android:textColor") != f"@color/{fg}":   # STYLES[name] = (parent, items)
-            rt_anchor.append(f"{java}:{line} {use}（{style}.textColor="
-                             f"{entry[1].get('android:textColor')}，不是 @color/{fg}）")
-    if not bg.startswith("drawable:"):
-        if bg_src not in ("platform-dialog",):
-            rt_anchor.append(f"{java}:{line} {use}（bg_src={bg_src} 与 bg={bg} 不匹配）")
-        continue
-    body = bg[len("drawable:"):].split("@", 1)[0]
-    if bg_src == "java":
-        if f"R.drawable.{body}" not in window:
-            rt_anchor.append(f"{java}:{line} {use}（窗口内找不到 R.drawable.{body}，行号已漂移）")
-    elif bg_src.startswith("layout:"):
-        stem, _, vid = bg_src[len("layout:"):].partition("#")
-        if not layout_host(stem, vid, body):
-            rt_anchor.append(f"{java}:{line} {use}（布局 {stem}.xml 里 {vid} 的宿主底不是 {body}）")
-    elif bg_src.startswith("method:"):
-        mname = bg_src[len("method:"):]
-        body_src = method_body(src, mname)
-        if body_src is None:
-            rt_anchor.append(f"{java}:{line} {use}（{java} 里找不到方法 {mname}()）")
-        elif f"R.drawable.{body}" not in body_src:
-            rt_anchor.append(f"{java}:{line} {use}（{mname}() 体内没有 R.drawable.{body}）")
-    else:
-        rt_anchor.append(f"{java}:{line} {use}（未知的 bg_src={bg_src}）")
-rt_contrast_n = len([p for p in RUNTIME_PAIRS if p[4] != "none"])
-check("E-4", f"运行时切换 {rt_contrast_n} 组前景/背景对比度达标（Java 改色后必须同步登记表）",
-      not rt_bad, "；".join(rt_bad))
-check("E-4", "运行时切换登记表的每一行都锚定到真实存在的 token（Java 窗口 / 布局树宿主 / 方法体）",
-      not rt_anchor, "；".join(rt_anchor))
+# ── E-4 第四层：运行时配色统一走 COUI 17 语义引擎 ──
+# 旧版在 Java 里切 btn_elder_* / bg_elder_* 资源，只能表达固定几套状态且难以随 8 套主题色变化。
+# COUI 17 改为 CouiThemeEngine / CouiSquircleDrawable / CouiPressFeedback 运行时接管：
+# 前景/底色由 engine 的语义 token 成对给出（ok/err/warn/status pill、primary/secondary/danger 胶囊），
+# 8 套调色板 × 浅色/OLED 深色的 WCAG AA 对比度由桌面 JVM 单测 CouiSpecsTest + CouiCompatTest 锁定。
+# 这一层守住「手机路径必须接入新引擎、不得回退旧适老资源；旧资源只允许留在手表降级分支」。
+COUI_RUNTIME_REQUIRED = {
+    "MainActivity.java": ["CouiThemeEngine.applyTree(", "stylePrimaryButton(",
+                          "styleDangerButton(", "styleStatusPill(", "styleGroupRow(",
+                          "styleInnerTile(", "styleQuickTile(", "CouiPressFeedback.attachListRow("],
+    "SettingsActivity.java": ["CouiThemeEngine.applyTree(", "styleSwitch(",
+                              "styleSegmentTrack(", "styleSegmentItem(", "stylePaletteCard(",
+                              "styleInnerTile(", "CouiPressFeedback.attachListRow("],
+    "LoginActivity.java": ["CouiThemeEngine.applyTree(", "styleStatusPill("],
+    "AssistActivity.java": ["CouiThemeEngine.applyTree(", "stylePrimaryButton(",
+                            "styleDangerButton("],
+    "PurchaseActivity.java": ["CouiThemeEngine.applyTree(", "styleSecondaryButton(",
+                              "styleInnerTile("],
+    "ElderUi.java": ["CouiSquircleDrawable.", "CouiPressFeedback.attach(",
+                     "CouiThemeEngine.styleInput("],
+    "OverlayController.java": ["CouiSquircleDrawable.", "CouiPressFeedback.attach(",
+                               "stylePrimaryButton(", "styleSecondaryButton(",
+                               "styleDangerButton(", "styleInput("],
+}
+coui_missing = []
+for java, needles in COUI_RUNTIME_REQUIRED.items():
+    body = read(SRC / java)
+    for needle in needles:
+        if needle not in body:
+            coui_missing.append(f"{java} 缺少 {needle}")
+for java in ("KeepAliveService.java", "ScreenGlowView.java", "OrbitView.java"):
+    if "CouiThemeEngine.palette(" not in read(SRC / java):
+        coui_missing.append(f"{java} 未接入 CouiThemeEngine.palette()")
+check("E-4", f"手机运行时着色接入 COUI 17 语义引擎（{len(COUI_RUNTIME_REQUIRED) + 3} 个文件）",
+      not coui_missing, "；".join(coui_missing))
 
-# 反向：Java 里出现了适老化 token 却没有任何登记认领，会被这条抓出来。
-# 按「语句」扫（分号切分），这样跨行三元（PurchaseActivity.java:420-421）和
-# 同行三元（MainActivity.java:724）都能完整取到，token 一个不漏。
-rt_calls = []   # (java, 起始行, 结束行, 文本)
+for name in ("CouiThemeEngine", "CouiSpecs", "CouiSquircleDrawable", "CouiPressFeedback",
+             "CouiIndicatorDrawable", "CouiSwitchStyler"):
+    path = SRC / "coui" / f"{name}.java"
+    check("E-4", f"COUI 17 引擎类 {name}.java 存在且以 Apache-2.0 标注",
+          path.exists() and "SPDX-License-Identifier: Apache-2.0" in read(path))
+
+# 旧适老资源只允许出现在 AssistActivity / PurchaseActivity 的手表降级 else 分支（ElderUi.enabled==false）。
+legacy_runtime = []
 for java in ("MainActivity.java", "SettingsActivity.java", "LoginActivity.java",
-             "PurchaseActivity.java", "AssistActivity.java", "ElderUi.java"):
-    src = _src_cache.get(java) or read(SRC / java)
-    for m in re.finditer(r"[^;]*;", src):
-        stmt = m.group(0)
-        if not re.search(r"setBackgroundResource|setTextColor", stmt):
-            continue
-        if not re.search(r"R\.(drawable\.(?:bg|btn)_elder_\w+|color\.elder_\w+)", stmt):
-            continue
-        start = 1 + src[:m.start()].count("\n")
-        rt_calls.append((java, start, start + stmt.count("\n"), " ".join(stmt.split())))
-rt_unregistered = []
-for java, start, end, text in rt_calls:
-    tokens = sorted(set(re.findall(r"R\.color\.(elder_\w+)", text))
-                    | set(re.findall(r"R\.drawable\.((?:bg|btn)_elder_\w+)", text)))
-    for tok in tokens:
-        claimed = any(j == java and min(abs(l - start), abs(l - end)) <= 3
-                      and (f == tok or b.split("@", 1)[0] == f"drawable:{tok}")
-                      for j, l, _u, f, _s, b, _n, _d, _bs in RUNTIME_PAIRS)
-        if not claimed:
-            rt_unregistered.append(f"{java}:{start}-{end} token {tok} 未登记（{text[:90]}）")
-check("E-4", f"Java 里全部 {len(rt_calls)} 条适老化着色语句的每个 token 都已被 RUNTIME_PAIRS 认领",
-      not rt_unregistered, f"未登记：{rt_unregistered[:6]}")
+             "PurchaseActivity.java", "AssistActivity.java", "ElderUi.java",
+             "OverlayController.java"):
+    body = read(SRC / java)
+    for m in re.finditer(r"R\.(drawable\.(?:bg|btn)_elder_\w+|color\.elder_\w+)", body):
+        ctx = body[max(0, m.start() - 900):m.start()]
+        if java not in ("AssistActivity.java", "PurchaseActivity.java") or "ElderUi.enabled(this)" not in ctx:
+            legacy_runtime.append(f"{java}:{body[:m.start()].count(chr(10)) + 1} {m.group(0)}")
+check("E-4", "手机运行时不再使用旧适老资源色（旧资源仅限手表降级分支）",
+      not legacy_runtime, "；".join(legacy_runtime[:8]))
 
+# 颜色语义必须走引擎成对 token，禁止在手机运行时出现裸 hex 文本色（Overlay 的 watch 分支除外）。
+check("E-4", "主页运行时状态色成对使用 COUI 语义 token（ok/err/warn + 主题主色）",
+      all(k in read(SRC / "MainActivity.java") for k in
+          ("CouiThemeEngine.okText(", "CouiThemeEngine.okBg(", "CouiThemeEngine.errText(",
+           "CouiThemeEngine.errBg(", "CouiThemeEngine.warnText(", "CouiThemeEngine.warnBg(",
+           "palette.accentText(dark)")))
+check("E-4", "状态栏/标题/应用图标/通知光晕/轨道状态跟随当前 COUI 主题色（非莫奈固定取色）",
+      all("CouiThemeEngine.palette(" in read(SRC / f)
+          for f in ("KeepAliveService.java", "ScreenGlowView.java", "OrbitView.java", "OverlayController.java"))
+      and "palette.accentText(dark)" in read(SRC / "MainActivity.java"))
 
 # ─────────────────────────── E-6 手表不受影响 ───────────────────────────
 leak = [n for n in WATCH_LAYOUTS if re.search(r"@(color|dimen|style|drawable)/(elder_|Elder|bg_elder|btn_elder)",

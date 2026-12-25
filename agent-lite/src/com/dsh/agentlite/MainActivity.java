@@ -12,6 +12,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
@@ -19,6 +20,11 @@ import android.widget.ImageView;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
+
+import com.dsh.agentlite.coui.CouiIndicatorDrawable;
+import com.dsh.agentlite.coui.CouiPressFeedback;
+import com.dsh.agentlite.coui.CouiSpecs;
+import com.dsh.agentlite.coui.CouiThemeEngine;
 
 import java.text.SimpleDateFormat;
 import java.util.Date;
@@ -34,6 +40,7 @@ public class MainActivity extends Activity implements AgentEngine.Listener {
     private Prefs prefs;
     private AgentEngine engine;
     private boolean watchUi;   // 手表形态（圆形表盘 / 方形小屏）→ activity_main_watch 布局
+    private String couiSig;    // 手机 COUI 外观签名：设置页改主题/配色后回前台自动重建
 
     /**
      * 手表形态判定（决定用哪套布局）：
@@ -98,8 +105,9 @@ public class MainActivity extends Activity implements AgentEngine.Listener {
         }
 
         watchUi = isWatchUi();
-        // 手机形态：深色高对比的适老化主题（大字、大按钮）；手表保持原深色紧凑主题
+        // 手机形态：ColorOS 17 COUI × 适老化主题（大字、大按钮、深浅色与多配色）；手表保持原深色紧凑主题
         if (!watchUi) ElderUi.applyTheme(this);
+        if (!watchUi) couiSig = ElderUi.appearanceSignature(this);
         setContentView(watchUi ? R.layout.activity_main_watch : R.layout.activity_main);
 
         // 启动即与同步服务对账一次：账号令牌鉴权（Bearer + X-Device-Id），增量上行 + 配置下发。
@@ -158,6 +166,7 @@ public class MainActivity extends Activity implements AgentEngine.Listener {
         engine.setListener(this);
 
         bind();
+        if (!watchUi) applyCouiTheme();
         installImeScrollAssist();
         loadCfg();
         wire();
@@ -221,6 +230,67 @@ public class MainActivity extends Activity implements AgentEngine.Listener {
         svLog = findViewById(R.id.svLog);
         flScreen = findViewById(R.id.flScreen);
         tvLastMsg = findViewById(R.id.tvLastMsg);
+    }
+
+    /** 套用 ColorOS 17 COUI 视觉层：24dp 无边框超椭圆卡片、双色矢量图标、16dp 软灰瓷砖与弹性按压。 */
+    private void applyCouiTheme() {
+        boolean dark = CouiThemeEngine.isDark(this);
+        CouiSpecs.PaletteSpec palette = CouiThemeEngine.palette(this);
+        CouiThemeEngine.applyTree(findViewById(R.id.rootLayout), this, dark, palette);
+
+        Button btnConfig = findViewById(R.id.btnConfig);
+        CouiThemeEngine.styleTopBarPill(btnConfig, this, dark,
+                CouiIndicatorDrawable.icon(this, CouiIndicatorDrawable.Glyph.SETTINGS_GEAR, dark, 26),
+                palette);
+        View brand = find(R.id.tvBrand);
+        if (brand instanceof TextView) ((TextView) brand).setCompoundDrawableTintList(
+                android.content.res.ColorStateList.valueOf(palette.accentText(dark)));
+        View statusLabel = find(R.id.tvStatusLabel);
+        if (statusLabel instanceof TextView) ((TextView) statusLabel).setTextColor(palette.accentText(dark));
+
+        // 2×2 COUI 17 快捷示例瓷砖（双色矢量图标 + 弹性按压）
+        CouiThemeEngine.styleQuickTile(findViewById(R.id.btnEx1), this, dark, palette,
+                CouiIndicatorDrawable.icon(this, CouiIndicatorDrawable.Glyph.EX_VOLUME, dark, 24));
+        CouiThemeEngine.styleQuickTile(findViewById(R.id.btnEx2), this, dark, palette,
+                CouiIndicatorDrawable.icon(this, CouiIndicatorDrawable.Glyph.EX_BRIGHTNESS, dark, 24));
+        CouiThemeEngine.styleQuickTile(findViewById(R.id.btnEx3), this, dark, palette,
+                CouiIndicatorDrawable.icon(this, CouiIndicatorDrawable.Glyph.EX_WECHAT, dark, 24));
+        CouiThemeEngine.styleQuickTile(findViewById(R.id.btnEx4), this, dark, palette,
+                CouiIndicatorDrawable.icon(this, CouiIndicatorDrawable.Glyph.EX_NOTE, dark, 24));
+
+        // 分组卡片内的 16dp 软灰功能瓷砖（保留当前新版入口块结构：图标 + 标题 + 说明）
+        styleTaskTile(R.id.btnHistory, CouiIndicatorDrawable.Glyph.HISTORY_CLOCK, dark, palette);
+        styleTaskTile(R.id.btnAuth, CouiIndicatorDrawable.Glyph.AUTH_LOCK, dark, palette);
+        styleTaskTile(R.id.btnEco, CouiIndicatorDrawable.Glyph.ECO_SHIELD, dark, palette);
+        styleTaskTile(R.id.btnMemory, CouiIndicatorDrawable.Glyph.MEMORY_SPARK, dark, palette);
+
+        // 账号分组行（双色钱包矢量图标 + 右箭头 + 列表按压蒙层）
+        CouiThemeEngine.styleGroupRow(tvAccount, this, dark,
+                CouiIndicatorDrawable.icon(this, CouiIndicatorDrawable.Glyph.ACCOUNT_WALLET, dark, 30),
+                true);
+
+        if (tvLastMsg != null) {
+            CouiThemeEngine.styleStatusPill(tvLastMsg, this, dark, palette.primarySoft(dark), 0, 0f);
+            tvLastMsg.setTextColor(CouiThemeEngine.textPrimary(dark));
+        }
+        // 主题切换后重新落一次动态语义色（状态胶囊/运行按钮/账号三态）
+        refreshAccount();
+        refreshA11y();
+    }
+
+    private void styleTaskTile(int id, CouiIndicatorDrawable.Glyph glyph,
+            boolean dark, CouiSpecs.PaletteSpec palette) {
+        View tile = findViewById(id);
+        if (tile == null) return;
+        CouiThemeEngine.styleInnerTile(tile, this, dark);
+        CouiPressFeedback.attachListRow(tile);
+        if (tile instanceof ViewGroup && ((ViewGroup) tile).getChildCount() > 0) {
+            View first = ((ViewGroup) tile).getChildAt(0);
+            if (first instanceof ImageView) {
+                ((ImageView) first).setImageDrawable(
+                        CouiIndicatorDrawable.icon(this, glyph, dark, 32));
+            }
+        }
     }
 
     /** 键盘出现时把任务输入行滚入可见区域，避免 ScrollView 的底部控件被 IME 覆盖。 */
@@ -297,30 +367,29 @@ public class MainActivity extends Activity implements AgentEngine.Listener {
     /** 账号状态行：未登录或令牌失效时点按进登录页；其余情况点按进设置页看额度。 */
     private void refreshAccount() {
         if (tvAccount == null) return;
-        // 语义色必须成对使用（UI 规划 P0-4 / A3）：警告色文字只落在警告底上，异常色文字只落在
-        // 异常底上，白底上只用正文色。原先三态背景都是白卡 btn_elder_tile，棕黄字与深红字直接
-        // 落在白底上——对比度够，但「警告 / 异常」语义失去了配套容器，也没人实算过这两对组合。
-        //
-        // 三态背景都用 selector（btn_elder_*）而不是静态 bg_elder_*：tvAccount 始终可点，
-        // 按压反馈对老人是刚需。正常态沿用 btn_elder_tile，与改版前完全一致（零视觉回归）。
+        boolean dark = !watchUi && CouiThemeEngine.isDark(this);
+        // 语义色成对使用：警告字只落警告容器、异常字只落异常容器；正常态恢复白卡分组行。
         if (!prefs.loggedIn()) {
             tvAccount.setText("账号：还没登录 · 点这里登录\n（不登录也能用，记录只存在这台手机上）");
-            tvAccount.setTextColor(getColor(R.color.elder_warn_text));
-            tvAccount.setBackgroundResource(R.drawable.btn_elder_warn);
+            tvAccount.setTextColor(CouiThemeEngine.warnText(dark));
+            CouiThemeEngine.styleStatusPill(tvAccount, this, dark,
+                    CouiThemeEngine.warnBg(dark), 0, 0f);
             return;
         }
         if (prefs.accountInvalid()) {
             tvAccount.setText("账号：" + prefs.accountName() + "\n登录已过期，点这里重新登录");
-            tvAccount.setTextColor(getColor(R.color.elder_err_text));
-            tvAccount.setBackgroundResource(R.drawable.btn_elder_err);
+            tvAccount.setTextColor(CouiThemeEngine.errText(dark));
+            CouiThemeEngine.styleStatusPill(tvAccount, this, dark,
+                    CouiThemeEngine.errBg(dark), 0, 0f);
             authPrompted = false;   // 允许再次提示
             return;
         }
         // 服务端 quota 语义就是当前剩余量；quota_used 是累计用量，不能再次相减。
         long left = Math.max(0, prefs.accountQuota());
         tvAccount.setText("账号：" + prefs.accountName() + "\n剩余额度 " + left + " · 点这里查看额度与设备");
-        tvAccount.setTextColor(getColor(R.color.elder_text));
-        tvAccount.setBackgroundResource(R.drawable.btn_elder_tile);
+        CouiThemeEngine.styleGroupRow(tvAccount, this, dark,
+                CouiIndicatorDrawable.icon(this, CouiIndicatorDrawable.Glyph.ACCOUNT_WALLET, dark, 30),
+                true);
     }
 
     private void wire() {
@@ -645,25 +714,28 @@ public class MainActivity extends Activity implements AgentEngine.Listener {
     /** 手机主页「语音」按钮的三种样子：待命（银）/ 正在听（红，点了就结束）/ 识别中（灰，不可点）。 */
     private void setMicLook(int state) {
         if (watchUi || btnMic == null) return;
+        boolean dark = CouiThemeEngine.isDark(this);
+        CouiSpecs.PaletteSpec palette = CouiThemeEngine.palette(this);
         TextView hint = findViewById(R.id.tvMicHint);
         switch (state) {
             case MIC_REC:
                 btnMic.setEnabled(true);
                 btnMic.setText("结束");
-                btnMic.setBackgroundResource(R.drawable.btn_elder_danger);
+                CouiThemeEngine.styleDangerButton(btnMic, this, dark);
                 btnMic.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_elder_stop, 0, 0, 0);
                 if (hint != null) hint.setText("录音中 · 最长 30 秒，点结束后执行");
                 break;
             case MIC_BUSY:
                 btnMic.setEnabled(false);
                 btnMic.setText("识别");
-                btnMic.setBackgroundResource(R.drawable.btn_elder_voice);
+                CouiThemeEngine.stylePrimaryButton(btnMic, this, dark, palette);
+                btnMic.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, 0, 0);
                 if (hint != null) hint.setText("正在识别语音…");
                 break;
             default:
                 btnMic.setEnabled(true);
                 btnMic.setText("语音");
-                btnMic.setBackgroundResource(R.drawable.btn_elder_voice);
+                CouiThemeEngine.stylePrimaryButton(btnMic, this, dark, palette);
                 btnMic.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_elder_mic, 0, 0, 0);
                 if (hint != null) hint.setText("语音结束后自动执行");
         }
@@ -719,13 +791,19 @@ public class MainActivity extends Activity implements AgentEngine.Listener {
                 tvStatus.setText(running ? "运行中 · 第 " + step + " 步" : "就绪");
                 return;
             }
+            boolean dark = CouiThemeEngine.isDark(this);
+            CouiSpecs.PaletteSpec palette = CouiThemeEngine.palette(this);
             taskRunning = running;
             updateOrbit();
             tvStatus.setText(running ? "第 " + step + " 步" : idleStatusText());
-            tvStatus.setTextColor(getColor(running ? R.color.elder_ok_text : R.color.elder_text));
+            tvStatus.setTextColor(running ? CouiThemeEngine.okText(dark) : CouiThemeEngine.textPrimary(dark));
             // 运行中：「开始」变成红色「停止」，同一个位置、同一个按钮，老人不用找
             btnRun.setText(running ? "停止" : "开始");
-            btnRun.setBackgroundResource(running ? R.drawable.btn_elder_danger : R.drawable.btn_elder_primary);
+            if (running) {
+                CouiThemeEngine.styleDangerButton(btnRun, this, dark);
+            } else {
+                CouiThemeEngine.stylePrimaryButton(btnRun, this, dark, palette);
+            }
             btnRun.setCompoundDrawablesRelativeWithIntrinsicBounds(
                     running ? R.drawable.ic_elder_stop : R.drawable.ic_elder_play, 0, 0, 0);
         });
@@ -824,6 +902,15 @@ public class MainActivity extends Activity implements AgentEngine.Listener {
     @Override
     protected void onResume() {
         super.onResume();
+        // 设置页切了浅色/深色或 8 色主题：回前台按新外观重建本页（组件层级与入口不变）。
+        if (!watchUi) {
+            String sig = ElderUi.appearanceSignature(this);
+            if (couiSig != null && !couiSig.equals(sig)) {
+                couiSig = sig;
+                recreate();
+                return;
+            }
+        }
         // 前台自检：回前台时纠正"设置里已开启但服务未连接"的静默掉线（李跳跳式保活的一环）
         A11yGuard.check(this, "前台自检");
         refreshA11y();
@@ -960,12 +1047,16 @@ public class MainActivity extends Activity implements AgentEngine.Listener {
         tvA11y.setText(a11yOn
                 ? (root ? "服务已加速" : "服务在线")
                 : (disconnected ? "服务断开" : "服务未开启"));
-        tvA11y.setTextColor(getColor(a11yOn ? R.color.elder_ok_text : R.color.elder_err_text));
-        tvA11y.setBackgroundResource(a11yOn ? R.drawable.bg_elder_signal : R.drawable.bg_elder_err);
-        tvA11y.setCompoundDrawablesRelativeWithIntrinsicBounds(a11yOn ? R.drawable.ic_link_signal : 0, 0, 0, 0);
+        boolean dark = CouiThemeEngine.isDark(this);
+        tvA11y.setTextColor(a11yOn ? CouiThemeEngine.okText(dark) : CouiThemeEngine.errText(dark));
+        CouiThemeEngine.styleStatusPill(tvA11y, this, dark,
+                a11yOn ? CouiThemeEngine.okBg(dark) : CouiThemeEngine.errBg(dark), 0, 0f);
+        tvA11y.setCompoundDrawablesRelativeWithIntrinsicBounds(
+                a11yOn ? CouiIndicatorDrawable.icon(this, CouiIndicatorDrawable.Glyph.CHEVRON_RIGHT, dark, 20) : null,
+                null, null, null);
         if (!taskRunning) {
             tvStatus.setText(idleStatusText());
-            tvStatus.setTextColor(getColor(R.color.elder_text));
+            tvStatus.setTextColor(CouiThemeEngine.textPrimary(dark));
         }
         // 引导横幅：无障碍未开时置顶显示一键开启
         View banner = find(R.id.a11yBanner);

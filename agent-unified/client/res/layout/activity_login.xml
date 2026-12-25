@@ -1,16 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!--
-  账号登录 / 注册页（LoginActivity · 手机适老化版）
+  账号登录 / 注册页（LoginActivity · ColorOS 17 COUI × 适老化版）
   设计要点：
-  - 输入框上方常驻标签（老人看不清框内的灰色提示字，也记不住提示消失前写的是什么）；
-  - 密钥可点「显示」核对，输错了不必整串重打（新增 cbShowKey，只影响显示方式）；
-  - 「登录」是唯一的实心主按钮；注册与「稍后再说」退为次按钮，避免点错；
-  - 规则常驻展示，提交前就知道要求；
-  - 全部 id 与手表版 activity_login_watch.xml 一致，LoginActivity 逻辑不变。
+  - COUI 17 #F0F1F2 / #000000 画布 + 无边框 24dp 超椭圆卡片 + 外部 GroupTitle + 胶囊按钮；
+  - 输入框上方常驻标签，聚焦显示主题色轮廓；密钥可勾选显示核对；
+  - 全部 id 与手表版 activity_login_watch.xml 严格一致（不新增额外 id，门禁 E-1 校验）。
 -->
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/rootLogin"
+    android:tag="coui_page"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/elder_bg"
@@ -24,9 +23,9 @@
         android:paddingLeft="@dimen/elder_page_margin"
         android:paddingRight="@dimen/elder_page_margin"
         android:paddingTop="@dimen/elder_gap"
-        android:paddingBottom="@dimen/elder_card_padding">
+        android:paddingBottom="28dp">
 
-        <!-- 顶栏 -->
+        <!-- COUI 17 顶栏 -->
         <LinearLayout
             android:orientation="horizontal"
             android:layout_width="match_parent"
@@ -35,6 +34,7 @@
             <Button
                 android:id="@+id/btnBack"
                 style="@style/Elder.Button.Secondary"
+                android:tag="coui_btn_back"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="0dp"
@@ -50,25 +50,39 @@
         </LinearLayout>
         <TextView
             style="@style/Elder.Text.Note"
+            android:tag="coui_text_secondary"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="@dimen/elder_gap_s"
+            android:paddingLeft="4dp"
+            android:paddingRight="4dp"
             android:text="登录后，做过的事和记住的事会保存到您的账号里，换手机也不会丢。不登录也可以直接用。"/>
 
-        <!-- 当前登录状态 -->
-        <TextView
-            android:id="@+id/tvCurrent"
-            style="@style/Elder.Text"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/elder_gap"
-            android:background="@drawable/bg_elder_neutral"
-            android:padding="@dimen/elder_gap"
-            android:text="当前未登录"/>
-
-        <!-- 输入卡片 -->
+        <!-- 当前登录状态卡 -->
         <LinearLayout
             style="@style/Elder.Card"
+            android:tag="coui_card"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+            <TextView
+                android:id="@+id/tvCurrent"
+                style="@style/Elder.Text"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="当前未登录"/>
+        </LinearLayout>
+
+        <!-- COUI 外部 GroupTitle + 24dp 输入卡片 -->
+        <TextView
+            style="@style/Elder.Text.GroupTitle"
+            android:tag="coui_text_secondary"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="账号与密钥"/>
+        <LinearLayout
+            style="@style/Elder.Card"
+            android:tag="coui_card"
+            android:layout_marginTop="4dp"
             android:layout_width="match_parent"
             android:layout_height="wrap_content">
 
@@ -106,6 +120,7 @@
                 android:id="@+id/cbShowKey"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
                 android:minHeight="@dimen/elder_touch"
                 android:textSize="@dimen/elder_text_body"
                 android:textColor="@color/elder_text"
@@ -116,6 +131,7 @@
             <TextView
                 android:id="@+id/tvMsg"
                 style="@style/Elder.Text"
+                android:tag="coui_text_keep"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="@dimen/elder_gap_s"
@@ -125,6 +141,7 @@
             <Button
                 android:id="@+id/btnLogin"
                 style="@style/Elder.Button.Primary"
+                android:tag="coui_btn_primary"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="@dimen/elder_gap"
@@ -134,33 +151,37 @@
             <Button
                 android:id="@+id/btnRegister"
                 style="@style/Elder.Button.Secondary"
+                android:tag="coui_btn_secondary"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="还没有账号？注册新账号"/>
             <Button
                 android:id="@+id/btnSkip"
                 style="@style/Elder.Button.Secondary"
+                android:tag="coui_btn_secondary"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="稍后再说"/>
         </LinearLayout>
 
-        <!-- 规则说明：注册前就能看到账号名与密钥要求 -->
+        <!-- 规则说明：COUI 外部 GroupTitle + 24dp 卡片 -->
+        <TextView
+            style="@style/Elder.Text.GroupTitle"
+            android:tag="coui_text_secondary"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="账号规则"/>
         <LinearLayout
             style="@style/Elder.Card"
+            android:tag="coui_card"
+            android:layout_marginTop="4dp"
             android:layout_width="match_parent"
             android:layout_height="wrap_content">
-            <TextView
-                style="@style/Elder.Text.Section"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="账号规则"/>
             <TextView
                 android:id="@+id/tvRuleName"
                 style="@style/Elder.Text"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/elder_gap_s"
                 android:text="· 账号名 3-32 位，仅小写字母、数字、下划线 _、连字符 -"/>
             <TextView
                 android:id="@+id/tvRuleKey"
@@ -189,6 +210,7 @@
                 android:text="· 密钥只在本机保存并用于换取令牌，服务端只存不可逆哈希"/>
             <TextView
                 style="@style/Elder.Text.Note"
+                android:tag="coui_text_secondary"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="@dimen/elder_gap"
@@ -198,6 +220,7 @@
             <TextView
                 android:id="@+id/tvSyncTarget"
                 style="@style/Elder.Text.Note"
+                android:tag="coui_text_secondary"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="@dimen/elder_gap_s"/>

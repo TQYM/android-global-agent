@@ -87,6 +87,11 @@ ui:
 	@python3 tests/auto_tap_guard.py
 
 jvm:
+	@echo "== 桌面 JVM：COUI 17 规范（8 套调色板 / G2 超椭圆 / 弹性物理 / WCAG AA）=="
+	@mkdir -p "$(TMP)/coui"
+	@javac --release $(JAVA_RELEASE) -encoding UTF-8 -d "$(TMP)/coui" \
+		tests/CouiSpecsTest.java "$(CLIENT_SRC)/coui/CouiSpecs.java"
+	@java -cp "$(TMP)/coui" CouiSpecsTest
 	@echo "== 桌面 JVM：intent 事务层参数校验 =="
 	@mkdir -p "$(TMP)/intent"
 	@javac --release $(JAVA_RELEASE) -encoding UTF-8 -d "$(TMP)/intent" \

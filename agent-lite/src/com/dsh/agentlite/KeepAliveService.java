@@ -12,6 +12,8 @@ import android.content.Intent;
 import android.os.Bundle;
 import android.os.IBinder;
 
+import com.dsh.agentlite.coui.CouiThemeEngine;
+
 /**
  * 系统级灵动岛与前台保活服务：
  * 深度对接主流系统原生灵动胶囊协议（一加/OPPO ColorOS 流体云、荣耀 MagicOS 灵动胶囊、原生 Android 14+ 实时活动条）：
@@ -174,7 +176,7 @@ public class KeepAliveService extends Service {
                     .setContentTitle("无障碍服务已掉线")
                     .setContentText("点此一键恢复（否则 Agent 无法操作手机）")
                     .setSmallIcon(R.drawable.ic_dot_red)
-                    .setColor(MonetColors.primary(ctx))
+                    .setColor(notifAccent(ctx))
                     .setAutoCancel(true)
                     .setOngoing(true)
                     .setVisibility(Notification.VISIBILITY_PUBLIC)
@@ -185,6 +187,14 @@ public class KeepAliveService extends Service {
         } catch (Throwable t) {
             android.util.Log.w("KeepAlive", "notifyA11yLost: " + t);
         }
+    }
+
+    /** 通知着色：手机走 COUI 17 当前主题色，手表仍用莫奈取色。 */
+    private static int notifAccent(android.content.Context ctx) {
+        if (ElderUi.enabled(ctx)) {
+            return CouiThemeEngine.palette(ctx).primary(CouiThemeEngine.isDark(ctx));
+        }
+        return MonetColors.primary(ctx);
     }
 
     private Notification buildNotif(boolean running, String task, String step, int curStep, int maxSteps) {
@@ -199,7 +209,7 @@ public class KeepAliveService extends Service {
                 .setContentTitle(title)
                 .setContentText(content)
                 .setSmallIcon(running ? R.drawable.ic_dot_red : R.drawable.ic_dot_green)
-                .setColor(MonetColors.primary(this))
+                .setColor(notifAccent(this))
                 .setColorized(true)
                 .setOngoing(running)
                 .setVisibility(Notification.VISIBILITY_PUBLIC)

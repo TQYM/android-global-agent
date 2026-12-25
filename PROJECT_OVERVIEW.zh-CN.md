@@ -2932,3 +2932,18 @@ adb shell "rm /sdcard/Android/data/com.dsh.agentlite/files/project_progress.txt"
 - 16:56 判定 COUI 与本地 12-14 版 UI 及新版门禁不兼容，不合入不覆盖；本地终态 make check 全绿、APK 19,629,932 字节、镜像一致（源:命令:make check；build-mac.sh）
 - 16:58 提交 92c8190「feat(agent-lite): 落地 intent/策略闸门/任务取消与适老化科幻仪表界面」（121 文件，含镜像）（源:命令:git commit）
 - 16:59 终态: done（本地累积工作已提交 92c8190，未推送；COUI 分支未合并，待作者基于新 main 重做）
+
+### 2026-12-25 17:56 +08 · 项目:repo +agent-lite +agentlite-server +ios · 会话:eb65c2ae · COUI 17 视觉与动效统一（保留新版信息架构）
+- 17:56 承接上轮兼容性结论，按用户新指示「保留当前新版 UI 的信息架构和功能入口，视觉与动效统一采用 COUI 17」启动全量视觉移植，而非合并分支（源:用户指令）
+- 17:57 从 `huihiya/android-global-agent` 的 `feat/agent-lite-coui-17-ui@8383a3d` 取参考树；整体移植 `com.dsh.agentlite.coui` 引擎（CouiSpecs/CouiThemeEngine/CouiSquircleDrawable/CouiPressFeedback/CouiSwitchStyler/CouiIndicatorDrawable）、res/anim 动效资源与 tests/CouiSpecsTest.java，并接入 Makefile jvm（源:命令:cp；Makefile）
+- 18:03 新增 Prefs.couiThemeMode()/couiPaletteId() 持久化键 `coui_theme_mode`（light/dark/system）与 `coui_palette_id`（8 套 COUI 调色板），默认跟随系统+默认蓝（源:文件:Prefs.java）
+- 18:07 重写 values/elder.xml 令牌与 styles.xml：24dp 无边框卡片、G2 超椭圆形状、浅色/OLED 纯黑深色、8 色主题、胶囊按钮/软填充输入/中性胶囊；重做 bg_elder_card/bg_elder_card_inner/btn_elder_tile/btn_elder_voice 四个 drawable，新增 bg_card_24、bg_elder_card_flat、bg_elder_input 等（源:文件:资源）
+- 18:16 重构主页与设置页：activity_main/activity_settings 全部表达层改用 `android:tag` 语义标记（coui_page/coui_card/coui_card_inner/coui_btn_primary/...），保留原信息架构、原有全部入口、ID 与文案；设置页新增外观卡片（三态模式分段胶囊 + 8 色调色板卡片网格），切换即时生效/模式切换 recreate（源:文件:布局与 Java）
+- 18:22 其余手机入口同步接入：Login/Assist/Purchase 布局与 Java、ElderUi 运行时全树扫描（带触摸的白名单材质）、OrbitView 主题色轨道、OverlayController 手机弹层/授权/追问/状态卡/悬浮球/提问助手、ScreenGlowView 光晕、KeepAliveService 通知强调色；手表路径与布局不动（源:文件:Java）
+- 18:50 第一次构建通过，但旧守卫失败：widget 守卫因 tvBrand/tvStatusLabel 直接 findViewById 而 watch 布局缺 id；Elder 守卫不识别重写后的 Dialog 样式缺 `android:colorBackground`。改为 MainActivity 用可选 `find()` 取新 id，Dialog 补 `@color/elder_bg`，并重写 tests/elder_ui_guard.py 为 COUI 运行时材质/令牌（E-1~E-8）门禁（源:测试:ui_widget_guard/elder_ui_guard）
+- 18:56 `make ui` 全绿、`build-mac.sh` 产出 APK；`make check` 暴露 agent-unified/client 镜像未同步，执行 `sync-sources.sh` 后全量 `make check` exit 0（源:测试）
+- 02:59 复核主题引擎、调色板 WCAG 对比度、系统暗色跟随、minSdk 30/target 34 API 兼容与手表零改动（源:文件/静态复核）
+- 05:14 浮层语义色收口：手机 cardHead 圆标按 COUI ok/warn/danger 文本色取值，并按对比度自动选白字/深字（手表保留旧色旧字）；重编 APK `DONE agent-lite/build/agent-lite.apk 19663193 bytes`，`sync-sources.sh` 同步 203/23 文件且 --check 一致（源:命令:build-mac.sh；sync-sources.sh）
+- 05:29 `make check` 全部免设备检查通过（退出码 0；COUI SpecsTest 18/0、适老化前端门禁全过、widget 守卫等全过、account_sync 66 场景/1125 断言、action schema 等均通过；未做真机验收）（源:测试:make check）
+- 06:02 提交本轮改动（源:命令:git commit）
+- 06:02 终态: done（COUI 17 引擎/动效/8 色主题已统一到手机全部页面与浮层，保留新版信息架构与全部入口；手表零改动；APK 构建与 make check 全绿；仅本地提交未推送，未做实体机/模拟器目视验收）

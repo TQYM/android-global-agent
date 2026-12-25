@@ -11,7 +11,7 @@
         <shape android:shape="rectangle">
             <solid android:color="@color/elder_card"/>
             <corners android:radius="@dimen/elder_radius_card"/>
-            <stroke android:width="@dimen/elder_stroke" android:color="@color/elder_divider"/>
+            
         </shape>
     </item>
 </selector>
