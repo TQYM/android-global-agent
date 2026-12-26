@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- 全局统一原生 Android 主题：透明沉浸式状态栏与导航栏、Material 3 容器底色（手表形态沿用） -->
+    <!-- 全局统一原生 Android 主题：透明沉浸式状态栏与导航栏、深色容器底色（手表形态沿用） -->
     <style name="Theme.AgentLite" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/color_surface</item>
         <item name="android:colorBackground">@color/color_surface</item>
@@ -8,7 +8,6 @@
         <item name="android:colorPrimaryDark">@color/color_surface</item>
         <item name="android:colorAccent">@color/color_primary</item>
 
-        <!-- 彻底消除状态栏与底栏黑块闪烁，全面开启沉浸式 Edge-to-Edge -->
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowDrawsSystemBarBackgrounds">true</item>
@@ -20,11 +19,7 @@
         <item name="android:textColorHint">@color/color_text_hint</item>
     </style>
 
-    <!--
-      ColorOS 17 COUI × 适老化主题（手机形态 · 浅色默认）：
-      手表形态仍用上面的深色 Theme.AgentLite —— 由 ElderUi.applyTheme() 在 setContentView 前切换，
-      清单里的主题声明不变，所以手表与悬浮层的观感零改动。
-    -->
+    <!-- ColorOS 17 COUI 主题（手机形态 · 浅色默认） -->
     <style name="Theme.AgentLite.Elder" parent="@android:style/Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/elder_bg</item>
         <item name="android:colorBackground">@color/elder_bg</item>
@@ -45,7 +40,7 @@
         <item name="android:alertDialogTheme">@style/Theme.AgentLite.Elder.Dialog</item>
     </style>
 
-    <!-- ColorOS 17 增强暗色（纯黑 OLED，用户在设置页切换到深色/跟随时启用） -->
+    <!-- ColorOS 17 增强暗色（纯黑 OLED） -->
     <style name="Theme.AgentLite.Elder.Dark" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/coui_dark_bg</item>
         <item name="android:colorBackground">@color/coui_dark_bg</item>
@@ -66,7 +61,7 @@
         <item name="android:alertDialogTheme">@style/Theme.AgentLite.Elder.Dialog.Dark</item>
     </style>
 
-    <!-- COUI 17 弹窗曲线窗口动画（250ms CubicBezier(0.3, 0, 0.1, 1) / 退出 150-250ms） -->
+    <!-- COUI 17 弹窗曲线窗口动画（CubicBezier(0.3, 0, 0.1, 1) 250ms） -->
     <style name="Coui.DialogAnimation.Center" parent="@android:style/Animation.Dialog">
         <item name="android:windowEnterAnimation">@anim/coui_dialog_center_enter</item>
         <item name="android:windowExitAnimation">@anim/coui_dialog_center_exit</item>
@@ -82,7 +77,7 @@
         <item name="android:colorPrimary">@color/elder_primary</item>
         <item name="android:textColorPrimary">@color/elder_text</item>
         <item name="android:textColorSecondary">@color/elder_text_2</item>
-        <item name="android:windowAnimationStyle">@style/Coui.DialogAnimation.Center</item>
+        <item name="android:windowAnimationStyle">@style/Coui.DialogAnimation.Bottom</item>
     </style>
 
     <style name="Theme.AgentLite.Elder.Dialog.Dark" parent="@android:style/Theme.Material.Dialog.Alert">
@@ -90,7 +85,7 @@
         <item name="android:colorPrimary">@color/coui_dark_primary</item>
         <item name="android:textColorPrimary">@color/coui_dark_text</item>
         <item name="android:textColorSecondary">@color/coui_dark_text_2</item>
-        <item name="android:windowAnimationStyle">@style/Coui.DialogAnimation.Center</item>
+        <item name="android:windowAnimationStyle">@style/Coui.DialogAnimation.Bottom</item>
     </style>
 
     <style name="Theme.AgentLite.Elder.Translucent" parent="Theme.AgentLite.Elder">
@@ -109,42 +104,55 @@
         <item name="android:windowAnimationStyle">@style/Coui.DialogAnimation.Bottom</item>
     </style>
 
-    <!-- ===== COUI 17 × 适老化控件样式 ===== -->
-    <style name="Elder"/>   <!-- 点号命名的隐式父样式根，本身不带属性 -->
+    <!-- ===== ColorOS 17 (COUI-Demo) 精确排版与控件样式 ===== -->
+    <style name="Elder"/>
     <style name="Elder.Text">
         <item name="android:textColor">@color/elder_text</item>
         <item name="android:textSize">@dimen/elder_text_body</item>
         <item name="android:fontFamily">sans-serif</item>
-        <item name="android:lineSpacingMultiplier">1.25</item>
+        <item name="android:lineSpacingMultiplier">1.18</item>
     </style>
+    <!-- COUI-Demo 首页与二级页展开大标题（CouiTextKind.HomeTitle，仅此层级使用 SemiBold/Bold） -->
     <style name="Elder.Text.Title">
-        <item name="android:textSize">@dimen/elder_text_title</item>
+        <item name="android:textColor">@color/elder_text</item>
+        <item name="android:textSize">34sp</item>
         <item name="android:fontFamily">sans-serif-medium</item>
         <item name="android:textStyle">bold</item>
         <item name="android:includeFontPadding">false</item>
     </style>
+    <!-- COUI-Demo 顶栏与弹窗标题（CouiTextKind.TopBar / SheetTitle = 18sp Medium，无粗黑 Bold） -->
+    <style name="Elder.Text.TopBar">
+        <item name="android:textColor">@color/elder_text</item>
+        <item name="android:textSize">@dimen/coui_text_topbar</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:includeFontPadding">false</item>
+    </style>
+    <!-- COUI-Demo 卡片主标题 / 列表项标题（CouiTextKind.ItemTitle = 16sp Medium 500，轻盈克制） -->
     <style name="Elder.Text.Section">
+        <item name="android:textColor">@color/elder_text</item>
         <item name="android:textSize">@dimen/elder_text_section</item>
         <item name="android:fontFamily">sans-serif-medium</item>
-        <item name="android:textStyle">bold</item>
     </style>
+    <!-- COUI-Demo 列表说明（CouiTextKind.ItemSummary = 13sp Regular 400） -->
     <style name="Elder.Text.Note">
         <item name="android:textColor">@color/elder_text_2</item>
         <item name="android:textSize">@dimen/elder_text_small</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:lineSpacingMultiplier">1.18</item>
     </style>
-    <!-- COUI 17 卡片外部上方分组标题（CouiPageComponents.GroupTitle：与卡片内容左缘对齐） -->
+    <!-- COUI-Demo 卡片外分组标题（CouiTextKind.GroupTitle = 12sp Medium，距屏缘 32dp 精确左对齐） -->
     <style name="Elder.Text.GroupTitle">
         <item name="android:textColor">@color/elder_text_2</item>
-        <item name="android:textSize">@dimen/elder_text_small</item>
+        <item name="android:textSize">@dimen/coui_text_group</item>
         <item name="android:fontFamily">sans-serif-medium</item>
         <item name="android:paddingLeft">@dimen/elder_group_indent</item>
         <item name="android:paddingRight">@dimen/elder_group_indent</item>
         <item name="android:paddingTop">4dp</item>
         <item name="android:paddingBottom">6dp</item>
-        <item name="android:layout_marginTop">@dimen/elder_gap</item>
+        <item name="android:layout_marginTop">14dp</item>
     </style>
 
-    <!-- COUI 17 纯白无边框 24dp G2 超椭圆卡片容器 -->
+    <!-- COUI-Demo 无边框 24dp G2 超椭圆卡片容器（CouiPageDefaults） -->
     <style name="Elder.Card">
         <item name="android:background">@drawable/bg_elder_card</item>
         <item name="android:padding">@dimen/elder_card_padding</item>
@@ -152,27 +160,27 @@
         <item name="android:layout_marginTop">@dimen/elder_gap</item>
     </style>
 
-    <!-- COUI 17 列表分组卡片（内部放置分组行与细分隔线，垂直留白更紧凑） -->
+    <!-- COUI-Demo 列表分组卡片（内部放置 48-54dp 列表行与 0.5dp 极细分隔线） -->
     <style name="Elder.Card.Group">
-        <item name="android:paddingLeft">8dp</item>
-        <item name="android:paddingRight">8dp</item>
-        <item name="android:paddingTop">8dp</item>
-        <item name="android:paddingBottom">8dp</item>
-        <item name="android:layout_marginTop">4dp</item>
+        <item name="android:paddingLeft">0dp</item>
+        <item name="android:paddingRight">0dp</item>
+        <item name="android:paddingTop">4dp</item>
+        <item name="android:paddingBottom">4dp</item>
+        <item name="android:layout_marginTop">2dp</item>
     </style>
 
+    <!-- COUI-Demo 胶囊操作按钮（CouiButtonDefaults.minHeight = 44dp, 15sp Medium 500） -->
     <style name="Elder.Button">
         <item name="android:minHeight">@dimen/elder_touch</item>
         <item name="android:minWidth">0dp</item>
         <item name="android:textSize">@dimen/elder_text_button</item>
         <item name="android:fontFamily">sans-serif-medium</item>
         <item name="android:textAllCaps">false</item>
-        <item name="android:textStyle">bold</item>
-        <item name="android:paddingLeft">20dp</item>
-        <item name="android:paddingRight">20dp</item>
-        <item name="android:paddingTop">@dimen/elder_gap_s</item>
-        <item name="android:paddingBottom">@dimen/elder_gap_s</item>
-        <item name="android:drawablePadding">@dimen/elder_gap_s</item>
+        <item name="android:paddingLeft">16dp</item>
+        <item name="android:paddingRight">16dp</item>
+        <item name="android:paddingTop">8dp</item>
+        <item name="android:paddingBottom">8dp</item>
+        <item name="android:drawablePadding">8dp</item>
         <item name="android:stateListAnimator">@null</item>
         <item name="android:layout_marginTop">@dimen/elder_gap_s</item>
     </style>
@@ -183,56 +191,75 @@
     </style>
     <style name="Elder.Button.Secondary">
         <item name="android:background">@drawable/btn_elder_secondary</item>
-        <item name="android:textColor">@color/elder_primary</item>
-        <item name="android:drawableTint">@color/elder_primary</item>
+        <item name="android:textColor">@color/elder_text</item>
+        <item name="android:drawableTint">@color/elder_text</item>
     </style>
     <style name="Elder.Button.Danger">
         <item name="android:background">@drawable/btn_elder_danger</item>
         <item name="android:textColor">@color/elder_on_primary</item>
         <item name="android:drawableTint">@color/elder_on_primary</item>
     </style>
-    <!-- COUI 17 分组列表行：左双色无底框图标 + 两行字 + 右箭头，整行按压蒙层 -->
+    <!-- COUI-Demo 顶栏悬浮圆形图标球（44dp 触控区，柔影玻璃球） -->
+    <style name="Elder.Button.TopBarCircle">
+        <item name="android:minWidth">@dimen/coui_topbar_btn</item>
+        <item name="android:minHeight">@dimen/coui_topbar_btn</item>
+        <item name="android:padding">0dp</item>
+        <item name="android:textSize">@dimen/coui_text_seg</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:gravity">center</item>
+        <item name="android:stateListAnimator">@null</item>
+        <item name="android:background">@drawable/btn_elder_secondary</item>
+        <item name="android:textColor">@color/elder_text</item>
+        <item name="android:layout_marginTop">0dp</item>
+    </style>
+    <!-- COUI-Demo 分组列表行（CouiPageDefaults.Item：minHeight 52dp，16sp Medium 500，左 24dp 图标 + 16dp 间距） -->
     <style name="Elder.Button.Tile">
         <item name="android:background">@drawable/btn_elder_tile</item>
         <item name="android:textColor">@color/elder_text</item>
         <item name="android:drawableTint">@color/elder_primary</item>
         <item name="android:gravity">start|center_vertical</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
         <item name="android:textStyle">normal</item>
-        <item name="android:textSize">@dimen/elder_text_body</item>
-        <item name="android:minHeight">76dp</item>
-        <item name="android:paddingLeft">14dp</item>
-        <item name="android:paddingRight">14dp</item>
-        <item name="android:paddingTop">12dp</item>
-        <item name="android:paddingBottom">12dp</item>
-        <item name="android:drawablePadding">@dimen/elder_gap</item>
+        <item name="android:textSize">@dimen/elder_text_section</item>
+        <item name="android:minHeight">52dp</item>
+        <item name="android:paddingLeft">16dp</item>
+        <item name="android:paddingRight">16dp</item>
+        <item name="android:paddingTop">11dp</item>
+        <item name="android:paddingBottom">11dp</item>
+        <item name="android:drawablePadding">16dp</item>
+        <item name="android:lineSpacingMultiplier">1.15</item>
         <item name="android:layout_marginTop">0dp</item>
     </style>
 
+    <!-- COUI-Demo 无框柔和填色输入框（minHeight 48dp，15sp，无生硬灰色外框） -->
     <style name="Elder.Input">
         <item name="android:background">@drawable/bg_elder_input</item>
         <item name="android:textColor">@color/elder_text</item>
         <item name="android:textColorHint">@color/elder_hint</item>
         <item name="android:textSize">@dimen/elder_text_body</item>
         <item name="android:minHeight">@dimen/elder_input_min</item>
-        <item name="android:paddingLeft">@dimen/elder_gap</item>
-        <item name="android:paddingRight">@dimen/elder_gap</item>
-        <item name="android:paddingTop">@dimen/elder_gap_s</item>
-        <item name="android:paddingBottom">@dimen/elder_gap_s</item>
-        <item name="android:layout_marginTop">@dimen/elder_gap_s</item>
+        <item name="android:paddingLeft">14dp</item>
+        <item name="android:paddingRight">14dp</item>
+        <item name="android:paddingTop">10dp</item>
+        <item name="android:paddingBottom">10dp</item>
+        <item name="android:layout_marginTop">6dp</item>
     </style>
-    <!-- 输入框上方的常驻说明标签 -->
+    <!-- 输入框上方的说明标签（12sp Medium） -->
     <style name="Elder.Text.Label">
+        <item name="android:textColor">@color/elder_text_2</item>
+        <item name="android:textSize">@dimen/coui_text_group</item>
         <item name="android:fontFamily">sans-serif-medium</item>
-        <item name="android:textStyle">bold</item>
-        <item name="android:layout_marginTop">@dimen/elder_gap</item>
+        <item name="android:layout_marginTop">12dp</item>
     </style>
 
+    <!-- COUI-Demo 标准开关行（44×24dp 轨道 + 18dp 滑块，16sp Medium 500，行高 ≥48dp） -->
     <style name="Elder.Switch">
         <item name="android:textColor">@color/elder_text</item>
-        <item name="android:textSize">@dimen/elder_text_body</item>
-        <item name="android:minHeight">@dimen/elder_touch</item>
-        <item name="android:switchMinWidth">56dp</item>
-        <item name="android:layout_marginTop">@dimen/elder_gap_s</item>
+        <item name="android:textSize">@dimen/elder_text_section</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:minHeight">@dimen/coui_row_min</item>
+        <item name="android:switchMinWidth">44dp</item>
+        <item name="android:layout_marginTop">2dp</item>
     </style>
 
     <style name="Theme.AgentLite.Translucent" parent="Theme.AgentLite">

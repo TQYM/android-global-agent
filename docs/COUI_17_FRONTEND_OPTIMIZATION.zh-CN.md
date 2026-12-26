@@ -7,7 +7,7 @@
 将计然（`IGNGserver/jiran-monitor`）中基于 `COUI-Demo` 规范与 ColorOS 17 真机实采沉淀的 **COUI 17 设计体系**，完整迁移并融合到 `agent-lite` 手机端界面，同时严守本仓库全部工程与无障碍约束：
 
 1. **纯 Java 零第三方依赖**：沿用 `aapt2 → javac --release 11 → d8 → zipalign → apksigner` 命令行工具链，不引入 Gradle、Kotlin、Jetpack Compose 或任何外部 AAR。
-2. **保留全部适老化与零门槛硬指标**：手机端最小字号 ≥ 18sp、触控高度 ≥ 60–96dp、不写死高度、16 组色对满足 WCAG 2.1 AA/AAA、原 5 个页面的全部控件 ID 零缺失。
+2. **严格对齐 COUI-Demo 正常手机比例**：全面移除此前的老年机放大尺寸（18–32sp / 64–96dp），严格采用 `com.itos.coui` 原生字阶（GroupTitle `12sp`、Summary `13sp`、Segmented `14sp`、Body `15sp`、ItemTitle/Button `16sp`、TopBar `18sp`、Title `28sp`）与控件尺寸（按钮 `44dp`、列表行 `48–52dp`、输入框 `48dp`、开关 `44×24dp`、顶栏 `44dp` 圆形悬浮球、弹窗/底抽屉 `40–45dp` 超椭圆、4×2 色板卡片），不写死高度、全部控件 ID 零缺失。
 3. **手表形态零改动**：手表布局与 `WatchSettingsActivity` 保持原深色紧凑风格，不引用手机端 COUI/适老化令牌。
 4. **悬浮层安全红线零退化**：`OverlayController` 窗口类型（`TYPE_ACCESSIBILITY_OVERLAY`）、防吃点击触摸标志与 `taskActive` 定时器守卫保持不变。
 5. **零 root 底线**：不新增或改动任何 root 路径。
@@ -21,7 +21,8 @@
 | `CouiPressFeedback.java` | 移植 `CouiPressMotion`：按控件面积与宽高比自适应计算按压缩放（`0.85x–0.97x`）与松手弹性回弹，遵循系统 `ANIMATOR_DURATION_SCALE == 0` 减动效设置 |
 | `CouiIndicatorDrawable.java` | 移植计然 `CouiIndicatorIcons`：无底框双色半透明渐变指示图标（设置齿轮、时钟记录、安全锁、隐私盾、记忆星芒、钱包卡片、保活盾牌、三色液滴色板、用量柱状条、显示太阳、互联轨道、快捷瓷砖图标等）与右侧细箭头、4 色叠点预览 |
 | `CouiSwitchStyler.java` | 原生 `<Switch>` 套用 ColorOS 17 胶囊轨道 + 柔和阴影纯白滑块，零水波纹且完全兼容 `ui_widget_guard.py` |
-| `CouiThemeEngine.java` | 统一管理浅色 / OLED 纯黑深色 / 跟随系统与 8 套精选主题色，支持视图树递归着色（无需给 `activity_login.xml` 增删 ID） |
+| `CouiThemeEngine.java` | 统一管理浅色 / OLED 纯黑深色 / 跟随系统与 8 套精选主题色、悬浮毛玻璃容器、顶部状态栏渐进柔隐层与视图树递归着色 |
+| `CouiBottomDock.java` | 1:1 复刻 `COUI-Demo` 底部三段式悬浮胶囊导航栏（左 `52dp` 深浅色一键切换球 + 中 `56dp` 悬浮毛玻璃 3 Tab 胶囊 + 右 `52dp` 主题色语音 FAB 球，键盘弹出自动避让） |
 
 ## 3. 逐页改造亮点
 
@@ -39,3 +40,16 @@
   - 充值页动态档位卡升级为 `16dp` G2 内嵌软灰瓷砖与 COUI 次胶囊按钮；
   - 语音召唤页（`AssistActivity`）重构为标准 ColorOS 17 BottomSheet（顶部 `42dp` G2 超椭圆、`36×4dp` 顶部拖把条、`CubicBezier(0.3, 0, 0.1, 1)` 250ms 滑入动画、API 31+ 背景模糊）；
   - `ElderUi` 对话框与 `OverlayController` 手机端介入卡片升级为 `32–36dp` G2 超椭圆表面、COUI 胶囊按钮与按压弹性。
+
+## 4. 直连复用真实 `com.itos.coui` 模块（Gradle + Jetpack Compose，2026-12-26）
+
+为使手机端拥有与 `COUI-Demo` 100% 同源的滚动大标题缩小折叠、AGSL 渐进模糊顶栏、液态玻璃悬浮底栏与 RK4 回弹滚动物理，本分支进一步将真实 `com.itos.coui` 模块直接接入 `agent-lite/`（零 root 基线不变、手表 XML 布局不变、60+ 纯 Java 业务/引擎/无障碍/同步类零改写）：
+
+- **构建配置**：`agent-lite/settings.gradle.kts`、`build.gradle.kts`、`app/build.gradle.kts`、`gradle/libs.versions.toml`（Gradle 9.4.1 / AGP 9.2.1 / Kotlin 2.3.0 / Compose BOM 2026.09.00），`generateAgentLiteConfig` 生成 `DevConfig.java`（强制 `API_KEY = ""`）与 `PinnedCa.java`，`./gradlew :app:assembleDebug` 一键产出 APK。
+- **Compose 页面层**（`agent-lite/app/src/main/kotlin/com/dsh/agentlite/`）：
+  - `ui/AgentCouiTheme.kt`：根页面使用 `CollapsingTopAppBar`（`32dp → 24dp` 滚动缩小固定 + AGSL `useCouiBlur = true` 渐进模糊 + `contentPadding` 弹簧补偿）；二级页使用 `LargeTopAppBar` + `TopAppBarButton` 返回圆球实现 `40sp → 18sp` 弧线折叠；外层包裹 `ProvideCouiMenuBackdrop` 为底部 `45dp` COUI 弹窗提供 Fast Kawase 毛玻璃材质。
+  - `ui/AgentMainScreen.kt`：3 Tab（`助手` / `功能` / `设置`）`HorizontalPager` + 真实悬浮玻璃 `NavigationBar`（`showSelectionIndicator = false` 无灰块、拖拽跨项触感、左侧深浅色即时切换圆球、右侧主题色/红色焦散语音 FAB、IME 弹出自动隐藏），首页遵循 `COUI-Demo` 极简 `Group` + `Item` + `Divider(startIndent = 56.dp)` + 尾部 `ItemValue` 语法。
+  - `ui/AgentSettingsBody.kt` & `AgentSettingsController.kt`：统一驱动主页设置 Tab 与独立二级 `SettingsActivity`，直接使用 `SegmentedControl`、4×2 四色叠点主题网格、`Switch`（1.3x 拖拽拉伸 + 302 振感）与无边框 `TextField`。
+  - `ui/AgentSecondaryScreens.kt` & `ui/AgentCouiHost.kt`：`SettingsActivity`、`LoginActivity`、`PurchaseActivity`、`AssistActivity`（真实 `45dp` `BottomSheet`）与 Java `ComponentActivity` 桥接。
+- **真机实测（PLK110 · Android 17 / API 37）**：`adb install -r` 直装通过、崩溃日志为 0，实机截屏验证首页/二级设置页上下滑大标题缩小与 AGSL 渐进模糊、`HorizontalPager` 切页、无灰块悬浮玻璃底栏、即时浅色/OLED 深色切换与底部 45dp Kawase 弹窗全部生效。
+

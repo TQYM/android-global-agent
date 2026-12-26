@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- Material Icons（Apache-2.0）路径；颜色由控件的 drawableTint 决定 -->
+<!-- Material Icons锛圓pache-2.0锛夎矾寰勶紱棰滆壊鐢辨帶浠剁殑 drawableTint 鍐冲畾 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="36dp"
-    android:height="36dp"
+    android:width="20dp"
+    android:height="20dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
     <path

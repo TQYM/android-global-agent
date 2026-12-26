@@ -1,3 +1,7 @@
 build/
 debug.keystore
 dev.local
+.gradle/
+app/build/
+coui/build/
+local.properties

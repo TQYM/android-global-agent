@@ -2753,3 +2753,16 @@ adb shell "rm /sdcard/Android/data/com.dsh.agentlite/files/project_progress.txt"
 - 22:57 新增 `tests/CouiSpecsTest.java` 接入 `Makefile` `jvm` 目标，补齐 `docs/COUI_17_FRONTEND_OPTIMIZATION.zh-CN.md` 与 `agent-lite/README.md`，同步 `agent-unified/client` 镜像；Android SDK 35/36 实测构建 `agent-lite.apk`（324,619 字节）并通过 `apk_readability.py`（0 硬违规）与全量 `make check`（源:命令:make check；python3 tests/apk_readability.py）
 - 22:58 终态: done（纯 Java 零依赖 ColorOS 17 COUI 手机端前端优化完成并通过全部免设备门禁与 APK 编译体检；无真机连接，深浅色实机视觉待真机复核）
 
+### 2026-12-26 15:29 +08 · 项目:agent-lite · 会话:f7eaf2a8 · COUI 17 真机直装与修崩
+- 15:30 首次运行检查：读项目清单与日志尾，核对远程分支确认线上最新为 fork/feat/agent-lite-coui-17-ui（8383a3d）（源:命令:git fetch --all）
+- 15:33 以本机 SDK 36.0.0/android-36 零依赖编译签名 agent-lite.apk（320,499 字节，不含离线 ASR .so）并 `adb install -r` 直装 PLK110（Android 17/API 37，versionCode 1→7）（源:命令:adb install -r）
+- 15:34 冷启复现 Android 17 NPE：`ElderUi.applyTheme` 在 `setContentView` 前调 `applySystemBars` → `PhoneWindow.getInsetsController` 空 DecorView 崩溃（源:命令:adb logcat -d -b crash）
+- 15:35 修复 `CouiThemeEngine.applySystemBars`（`peekDecorView` 判空 + `applyTree` 挂载后补设系统栏外观）并同步 `agent-unified/client` 镜像，重编直装后冷启零崩溃，`elder_ui_guard` 22/22、`CouiSpecsTest` 18/18 全绿（源:文件:agent-lite/src/com/dsh/agentlite/coui/CouiThemeEngine.java:124-169；测试）
+- 15:47 按用户反馈与 COUI-Demo（`com.itos.coui`）正常手机比例全面重构 5 页布局、Token、矢量图标（36→20dp）、Switch（44×24dp）、顶栏 44dp 纯圆球、弹窗与悬浮卡，移除老年机放大尺寸，同步 `elder_ui_guard` / `CouiSpecsTest` / 文档与 `agent-unified/client` 镜像（源:用户请求；文件:agent-lite/res/values/elder.xml）
+- 15:49 重编 `agent-lite.apk`（320,499 字节）并通过全部门禁（`elder_ui_guard` 22/22、`spec_ux_001` 17/17、`global_review` 9/9、`CouiSpecsTest` 18/18），直装 PLK110（813ms）并截屏验收主页/登录页/设置页均正常比例零崩溃（源:命令:adb install -r；测试）
+- 16:08 按用户拍板（方案 A）接入 Gradle 9.4.1 / AGP 9.2.1 / Compose 并引入真实 `com.itos.coui` 模块至 `agent-lite/coui/`，保留原 Java 业务引擎与手表 XML 布局（源:用户请求；文件:agent-lite/app/build.gradle.kts）
+- 16:20 以真实 `com.itos.coui` 组件重写手机 5 页（`AgentCouiTheme`/`AgentMainScreen`/`AgentSettingsBody`/`AgentSecondaryScreens`/`AgentCouiHost`/`AgentSettingsController`）并接入 5 个 `ComponentActivity`；`:app:assembleDebug` 构建成功并直装 PLK110 零崩溃（源:文件:agent-lite/app/src/main/kotlin/com/dsh/agentlite/ui/AgentMainScreen.kt；命令:gradlew :app:assembleDebug）
+- 16:34 按用户复核意见对齐 `COUI-Demo` 首页与底栏：根 Tab 切回无右上冗余键的 `CollapsingTopAppBar` + 纯 `Group`/`Item`/`ItemValue` 极简卡片，底栏置 `showSelectionIndicator=false` 去灰块、修复实心设置齿轮、接入 `HorizontalPager` 与 IME 自动隐藏；重编直装 PLK110 截屏验收首页/功能/设置/二级设置弧线折叠与底部 45dp Kawase 弹窗全通过（源:用户请求；命令:adb exec-out screencap）
+- 16:36 同步 `agent-unified/client` 镜像（扩展 `sync-sources.sh` 排除 Gradle 产物/本机密钥）并更新 `docs/COUI_17_FRONTEND_OPTIMIZATION.zh-CN.md`，全量门禁复跑全绿（源:文件:agent-unified/scripts/sync-sources.sh；测试）
+- 16:36 终态: done（已直接复用真实 `com.itos.coui` 模块完成手机 5 页并直装 PLK110 真机验收通过；改动留在工作区待确认提交推送）
+

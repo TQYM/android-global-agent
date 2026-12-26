@@ -1,15 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<!-- 充值页（ColorOS 17 COUI × 适老化版）：
-     全部遵循 COUI 17 外部 GroupTitle + 24dp 无边框超椭圆卡片 + 胶囊按钮 + 胶囊开关；
-     保留全部 14 个原 id。 -->
+<!-- 充值页（ColorOS 17 COUI-Demo 1:1 规范版）：独立圆形 ← 返回球 + 34sp 大标题。 -->
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/rootPurchase"
     android:tag="coui_page"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/elder_bg"
-    android:fillViewport="true">
+    android:fillViewport="true"
+    android:clipToPadding="false">
 
     <LinearLayout
         android:id="@+id/purchaseContent"
@@ -18,41 +17,36 @@
         android:orientation="vertical"
         android:paddingLeft="@dimen/elder_page_margin"
         android:paddingRight="@dimen/elder_page_margin"
-        android:paddingTop="@dimen/elder_gap"
+        android:paddingTop="8dp"
         android:paddingBottom="28dp">
 
-        <!-- COUI 17 顶栏 -->
-        <LinearLayout
+        <!-- COUI-Demo 二级页标准顶栏：左上角独立圆形 ← 返回球 + 下一行 34sp 大标题 -->
+        <Button
+            android:id="@+id/btnBack"
+            style="@style/Elder.Button.TopBarCircle"
+            android:tag="coui_btn_back"
+            android:layout_width="@dimen/coui_topbar_btn"
+            android:layout_height="wrap_content"
+            android:text=""
+            android:contentDescription="返回"/>
+
+        <TextView
+            style="@style/Elder.Text.Title"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:gravity="center_vertical">
-            <Button
-                android:id="@+id/btnBack"
-                style="@style/Elder.Button.Secondary"
-                android:tag="coui_btn_back"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="0dp"
-                android:drawableStart="@drawable/ic_elder_back"
-                android:text="返回"/>
-            <TextView
-                style="@style/Elder.Text.Title"
-                android:layout_width="0dp"
-                android:layout_weight="1"
-                android:layout_height="wrap_content"
-                android:layout_marginLeft="@dimen/elder_gap"
-                android:text="额度充值"/>
-        </LinearLayout>
+            android:layout_marginTop="14dp"
+            android:paddingLeft="4dp"
+            android:text="额度充值"/>
+
         <TextView
             style="@style/Elder.Text.Note"
             android:tag="coui_text_secondary"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/elder_gap_s"
+            android:layout_marginTop="8dp"
             android:paddingLeft="4dp"
             android:paddingRight="4dp"
-            android:text="充值与 Key 都在你自己的 DeepSeek 账号里，App 不代收费用"/>
+            android:text="充值与 API Key 均在你的 DeepSeek 账号内完成，App 不代收费用"/>
 
         <LinearLayout
             style="@style/Elder.Card"
@@ -61,7 +55,8 @@
             android:layout_height="wrap_content">
             <TextView
                 android:id="@+id/tvPayHint"
-                style="@style/Elder.Text"
+                style="@style/Elder.Text.Note"
+                android:tag="coui_text_secondary"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="购买方式：在 DeepSeek 官方页面充值（按量计费），然后创建 API Key。"/>
@@ -77,12 +72,13 @@
         <LinearLayout
             style="@style/Elder.Card"
             android:tag="coui_card"
-            android:layout_marginTop="4dp"
+            android:layout_marginTop="2dp"
             android:layout_width="match_parent"
             android:layout_height="wrap_content">
             <TextView
                 android:id="@+id/tvAkLabel"
                 style="@style/Elder.Text.Label"
+                android:tag="coui_text_secondary"
                 android:layout_marginTop="0dp"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -98,6 +94,7 @@
             <TextView
                 android:id="@+id/tvAkSecretLabel"
                 style="@style/Elder.Text.Label"
+                android:tag="coui_text_secondary"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="AccessKeySecret"
@@ -118,8 +115,8 @@
                 android:tag="coui_text_secondary"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/elder_gap_s"
-                android:text="Key 只存本机（Keystore 加密）；随时可在 DeepSeek 控制台吊销。"/>
+                android:layout_marginTop="8dp"
+                android:text="Key 仅保存在本机 Keystore；随时可在 DeepSeek 控制台吊销。"/>
 
             <Button
                 android:id="@+id/btnCancel"
@@ -127,7 +124,7 @@
                 android:tag="coui_btn_primary"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/elder_gap"
+                android:layout_marginTop="12dp"
                 android:text="保存 API Key"/>
         </LinearLayout>
 
@@ -141,7 +138,7 @@
         <LinearLayout
             style="@style/Elder.Card"
             android:tag="coui_card"
-            android:layout_marginTop="4dp"
+            android:layout_marginTop="2dp"
             android:layout_width="match_parent"
             android:layout_height="wrap_content">
             <Switch
@@ -150,16 +147,14 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="0dp"
-                android:textSize="@dimen/elder_text_section"
-                android:textStyle="bold"
                 android:text="省钱单模型模式"/>
             <TextView
                 style="@style/Elder.Text.Note"
                 android:tag="coui_text_secondary"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/elder_gap_s"
-                android:text="省钱：所有请求只用一个模型。官方资源包按模型名严格匹配（qwen-plus 的包不抵扣 qwen-max），只有单模型时才能被同一个包抵扣。"/>
+                android:layout_marginTop="4dp"
+                android:text="所有请求只使用同一个模型，避免按模型分别计费。"/>
         </LinearLayout>
 
         <!-- ③ 官方页购买 -->
@@ -172,7 +167,7 @@
         <LinearLayout
             style="@style/Elder.Card"
             android:tag="coui_card"
-            android:layout_marginTop="4dp"
+            android:layout_marginTop="2dp"
             android:layout_width="match_parent"
             android:layout_height="wrap_content">
             <TextView
@@ -180,13 +175,13 @@
                 android:tag="coui_text_secondary"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="App 不代收费用，也不会替你选档位——官方页面无法用链接预选套餐，请在那里自行确认价格与用量后支付。付款后返回本页，会自动创建并启用 API Key。"/>
+                android:text="在官方页面确认价格并支付后返回本页，粘贴新创建的 API Key 即可使用。"/>
 
             <LinearLayout
                 android:id="@+id/packsContainer"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/elder_gap"
+                android:layout_marginTop="10dp"
                 android:orientation="vertical"/>
 
             <Button
@@ -195,7 +190,8 @@
                 android:tag="coui_btn_primary"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:minHeight="@dimen/elder_touch_run"
+                android:layout_marginTop="8dp"
+                android:minHeight="@dimen/elder_touch"
                 android:text="打开官方购买页"/>
         </LinearLayout>
 
@@ -209,7 +205,7 @@
         <LinearLayout
             style="@style/Elder.Card"
             android:tag="coui_card"
-            android:layout_marginTop="4dp"
+            android:layout_marginTop="2dp"
             android:layout_width="match_parent"
             android:layout_height="wrap_content">
             <TextView
@@ -220,19 +216,19 @@
                 android:text="尚未选择套餐"/>
             <TextView
                 android:id="@+id/tvQuota"
-                style="@style/Elder.Text"
+                style="@style/Elder.Text.Note"
                 android:tag="coui_text_secondary"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/elder_gap_s"
+                android:layout_marginTop="6dp"
                 android:text="额度：—"/>
             <TextView
                 android:id="@+id/tvMsg"
-                style="@style/Elder.Text"
+                style="@style/Elder.Text.Note"
                 android:tag="coui_text_keep"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/elder_gap_s"
+                android:layout_marginTop="6dp"
                 android:accessibilityLiveRegion="polite"
                 android:text=""/>
         </LinearLayout>
@@ -251,7 +247,8 @@
                 android:text="订单记录（旧链路，已废弃）"/>
             <TextView
                 android:id="@+id/tvOrders"
-                style="@style/Elder.Text"
+                style="@style/Elder.Text.Note"
+                android:tag="coui_text_secondary"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="暂无订单"/>

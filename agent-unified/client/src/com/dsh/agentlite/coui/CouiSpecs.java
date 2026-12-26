@@ -35,15 +35,15 @@ public final class CouiSpecs {
     // Light mode: crisp cool-gray canvas (#F0F1F2), pure white borderless cards (#FFFFFF)
     public static final int LIGHT_PAGE_BG = 0xFFF0F1F2;
     public static final int LIGHT_CARD_BG = 0xFFFFFFFF;
-    public static final int LIGHT_INNER_BG = 0xFFF5F6F8;
+    public static final int LIGHT_INNER_BG = 0xFFF5F5F5;
     public static final int LIGHT_PANEL_BG = 0xFFFFFFFF;
-    public static final int LIGHT_DIVIDER = 0xFFE2E5EA;
-    public static final int LIGHT_HAIRLINE = 0x1F000000;
+    public static final int LIGHT_DIVIDER = 0x14000000;
+    public static final int LIGHT_HAIRLINE = 0x14000000;
     public static final int LIGHT_BORDER = 0xFF8E939A;
     public static final int LIGHT_TEXT_PRIMARY = 0xFF191919;
-    public static final int LIGHT_TEXT_SECONDARY = 0xFF4A4E54;
-    public static final int LIGHT_TEXT_HINT = 0xFF686D75;
-    public static final int LIGHT_CHEVRON = 0x6B000000;
+    public static final int LIGHT_TEXT_SECONDARY = 0xFF666A70;
+    public static final int LIGHT_TEXT_HINT = 0xFF6E7278;
+    public static final int LIGHT_CHEVRON = 0x42000000;
     public static final int LIGHT_SECONDARY_BTN = 0xFFEBECEE;
     public static final int LIGHT_SECONDARY_BTN_PRESSED = 0xFFDCDFE4;
     public static final int LIGHT_DIALOG_BTN = 0x14000000;
@@ -51,61 +51,61 @@ public final class CouiSpecs {
     public static final int LIGHT_LIST_PRESS_MASK = 0x12000000;
     public static final int LIGHT_SWITCH_TRACK_OFF = 0x29000000;
     public static final int LIGHT_SEGMENT_TRACK = 0x0F000000;
-    public static final int LIGHT_DISABLED_BG = 0xFFD9DCE0;
-    public static final int LIGHT_DISABLED_TEXT = 0xFF4C5057;
-    public static final int LIGHT_SCRIM = 0x52000000;
+    public static final int LIGHT_DISABLED_BG = 0xFFE2E4E8;
+    public static final int LIGHT_DISABLED_TEXT = 0xFF5A5E66;
+    public static final int LIGHT_SCRIM = 0x4D000000;
 
     // Dark mode (ColorOS 17 Enhanced Dark): true OLED black (#000000), 10% white cards (#1A1A1A)
     public static final int DARK_PAGE_BG = 0xFF000000;
     public static final int DARK_CARD_BG = 0xFF1A1A1A;
-    public static final int DARK_INNER_BG = 0xFF262629;
+    public static final int DARK_INNER_BG = 0xFF242426;
     public static final int DARK_PANEL_BG = 0xFF1E1E1E;
     public static final int DARK_SURFACE_TOP = 0xFF333333;
-    public static final int DARK_DIVIDER = 0x2EFFFFFF;
-    public static final int DARK_HAIRLINE = 0x24FFFFFF;
+    public static final int DARK_DIVIDER = 0x1FFFFFFF;
+    public static final int DARK_HAIRLINE = 0x1FFFFFFF;
     public static final int DARK_BORDER = 0x66FFFFFF;
-    public static final int DARK_RIM_BORDER = 0x22FFFFFF;
-    public static final int DARK_TEXT_PRIMARY = 0xFFF2F2F5;
-    public static final int DARK_TEXT_SECONDARY = 0xFFB8BCC4;
-    public static final int DARK_TEXT_HINT = 0xFF8C919B;
-    public static final int DARK_CHEVRON = 0x66FFFFFF;
-    public static final int DARK_SECONDARY_BTN = 0xFF2C2C2F;
-    public static final int DARK_SECONDARY_BTN_PRESSED = 0xFF3D3D42;
+    public static final int DARK_RIM_BORDER = 0x1FFFFFFF;
+    public static final int DARK_TEXT_PRIMARY = 0xFFE8E8EC;
+    public static final int DARK_TEXT_SECONDARY = 0xFF9A9CA3;
+    public static final int DARK_TEXT_HINT = 0xFF7A7D85;
+    public static final int DARK_CHEVRON = 0x4DFFFFFF;
+    public static final int DARK_SECONDARY_BTN = 0xFF2B2B2E;
+    public static final int DARK_SECONDARY_BTN_PRESSED = 0xFF3A3A3F;
     public static final int DARK_DIALOG_BTN = 0x1FFFFFFF;
     public static final int DARK_PRESS_MASK = 0x33FFFFFF;
     public static final int DARK_LIST_PRESS_MASK = 0x1EFFFFFF;
     public static final int DARK_SWITCH_TRACK_OFF = 0x40FFFFFF;
-    public static final int DARK_SEGMENT_TRACK = 0x14FFFFFF;
+    public static final int DARK_SEGMENT_TRACK = 0x1FFFFFFF;
     public static final int DARK_DISABLED_BG = 0xFF2E2E32;
-    public static final int DARK_DISABLED_TEXT = 0xFF9A9FA8;
+    public static final int DARK_DISABLED_TEXT = 0xFF8A8E96;
     public static final int DARK_SCRIM = 0x99000000;
 
     // Semantic status tokens (Calibrated ColorOS 17 + WCAG AA)
-    public static final int LIGHT_OK_BG = 0xFFE1F6E4;
-    public static final int LIGHT_OK_TEXT = 0xFF005C0A;
+    public static final int LIGHT_OK_BG = 0xFFE6F7E8;
+    public static final int LIGHT_OK_TEXT = 0xFF006E12;
     public static final int LIGHT_OK_DOT = 0xFF00BD13;
     public static final int DARK_OK_BG = 0xFF143019;
     public static final int DARK_OK_TEXT = 0xFF9DF0A6;
     public static final int DARK_OK_DOT = 0xFF24B232;
 
-    public static final int LIGHT_WARN_BG = 0xFFFFEFE0;
-    public static final int LIGHT_WARN_BORDER = 0xFFE06D00;
-    public static final int LIGHT_WARN_TEXT = 0xFF7A3400;
+    public static final int LIGHT_WARN_BG = 0xFFFFF2E5;
+    public static final int LIGHT_WARN_BORDER = 0xFFFF7700;
+    public static final int LIGHT_WARN_TEXT = 0xFF8C3E00;
     public static final int LIGHT_WARN_DOT = 0xFFFF7700;
     public static final int DARK_WARN_BG = 0xFF382716;
     public static final int DARK_WARN_BORDER = 0xFFF08222;
     public static final int DARK_WARN_TEXT = 0xFFFFD3A8;
     public static final int DARK_WARN_DOT = 0xFFF08222;
 
-    public static final int LIGHT_ERR_BG = 0xFFFDE8E6;
-    public static final int LIGHT_ERR_TEXT = 0xFF911B13;
-    public static final int LIGHT_DANGER = 0xFFD12B20;
-    public static final int LIGHT_DANGER_PRESSED = 0xFFA82017;
+    public static final int LIGHT_ERR_BG = 0xFFFDECEB;
+    public static final int LIGHT_ERR_TEXT = 0xFFA61F17;
+    public static final int LIGHT_DANGER = 0xFFDB382C;
+    public static final int LIGHT_DANGER_PRESSED = 0xFFB52A20;
     public static final int DARK_ERR_BG = 0xFF3D1D1B;
     public static final int DARK_ERR_TEXT = 0xFFFFC5C0;
-    public static final int DARK_DANGER = 0xFFD43328;
-    public static final int DARK_DANGER_PRESSED = 0xFFB0251C;
-    public static final int DARK_DANGER_TEXT = 0xFFFF756B;
+    public static final int DARK_DANGER = 0xFFEB493D;
+    public static final int DARK_DANGER_PRESSED = 0xFFC4372D;
+    public static final int DARK_DANGER_TEXT = 0xFFFF6C61;
 
     // ─────────────────────────── Curated ColorOS 17 Multi-Hue Palettes ───────────────────────────
 
@@ -160,8 +160,8 @@ public final class CouiSpecs {
      */
     public static final PaletteSpec[] CURATED_PALETTES = new PaletteSpec[]{
         new PaletteSpec("blue", "主题蓝",
-                0xFF0065E0, 0xFF0050B5, 0xFFEBF3FF,
-                0xFF086FE6, 0xFF005BC4, 0xFF142942, 0xFF66B2FF,
+                0xFF0071EB, 0xFF005CC2, 0xFFEBF3FF,
+                0xFF0A78EB, 0xFF0662C4, 0xFF142942, 0xFF5C9DFF,
                 new int[]{0xFF0080FF, 0xFF29B6F6, 0xFFFF5E57, 0xFFFFB800}),
         new PaletteSpec("trendy", "新潮青",
                 0xFF007A70, 0xFF006159, 0xFFE5F7F5,

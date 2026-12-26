@@ -81,11 +81,18 @@ public final class ElderUi {
         try {
             Window w = d.getWindow();
             if (w != null) {
-                int insetH = px(c, R.dimen.elder_gap);
-                int insetV = px(c, R.dimen.elder_card_padding);
-                w.setBackgroundDrawable(new InsetDrawable(
-                        CouiThemeEngine.dialogBackground(c, dark), insetH, insetV, insetH, insetV));
-                w.setDimAmount(dark ? 0.60f : 0.25f);
+                // Exact COUI-Demo BottomWarning Dialog: anchored at bottom, 44dp G2 squircle, 16dp side margin
+                w.setGravity(android.view.Gravity.BOTTOM | android.view.Gravity.CENTER_HORIZONTAL);
+                int insetH = Math.round(CouiThemeEngine.dp(c, 16));
+                int insetB = Math.round(CouiThemeEngine.dp(c, 22));
+                CouiSquircleDrawable dlgBg = CouiSquircleDrawable.dialog(CouiThemeEngine.dp(c, 42))
+                        .fill(CouiThemeEngine.panelBg(dark));
+                if (dark) dlgBg.stroke(CouiSpecs.DARK_RIM_BORDER, CouiThemeEngine.dp(c, 0.8f));
+                w.setBackgroundDrawable(new InsetDrawable(dlgBg, insetH, insetH, insetH, insetB));
+                w.setDimAmount(dark ? 0.60f : 0.22f);
+                WindowManager.LayoutParams lp = w.getAttributes();
+                lp.width = WindowManager.LayoutParams.MATCH_PARENT;
+                w.setAttributes(lp);
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     try {
                         w.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND);
@@ -100,16 +107,25 @@ public final class ElderUi {
             int titleId = c.getResources().getIdentifier("alertTitle", "id", "android");
             if (titleId != 0) {
                 View tvTitle = d.findViewById(titleId);
-                size(tvTitle, R.dimen.elder_text_section);
+                size(tvTitle, R.dimen.coui_text_topbar);
                 if (tvTitle instanceof TextView) {
-                    ((TextView) tvTitle).setTextColor(CouiThemeEngine.textPrimary(dark));
+                    TextView tt = (TextView) tvTitle;
+                    tt.setTextColor(CouiThemeEngine.textPrimary(dark));
+                    tt.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
+                    tt.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
                 }
             }
             TextView msg = d.findViewById(android.R.id.message);
             if (msg != null) {
-                size(msg, R.dimen.elder_text_body);
-                msg.setTextColor(CouiThemeEngine.textPrimary(dark));
-                msg.setLineSpacing(0, 1.3f);
+                size(msg, R.dimen.coui_text_seg);
+                msg.setTextColor(CouiThemeEngine.textSecondary(dark));
+                msg.setLineSpacing(0, 1.25f);
+                // Short confirmation copy centered like COUI-Demo; long multi-line guides stay left-aligned
+                CharSequence mc = msg.getText();
+                if (mc != null && mc.length() <= 48 && !mc.toString().contains("\n")) {
+                    msg.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
+                    msg.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
+                }
             }
 
             ListView lv = d.getListView();
@@ -120,46 +136,74 @@ public final class ElderUi {
                 lv.setSelector(android.R.color.transparent);
             }
 
-            int btnPadH = Math.round(CouiThemeEngine.dp(c, 16));
+            // Equal-width COUI-Demo capsule action bar (left neutral cancel pill, right solid primary/danger pill)
+            int btnPadH = Math.round(CouiThemeEngine.dp(c, 12));
             int btnPadV = Math.round(CouiThemeEngine.dp(c, 8));
-            int btnGap = Math.round(CouiThemeEngine.dp(c, 6));
-            for (int which : new int[]{AlertDialog.BUTTON_POSITIVE,
-                    AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_NEUTRAL}) {
+            int btnGap = Math.round(CouiThemeEngine.dp(c, 10));
+            Button posBtn = d.getButton(AlertDialog.BUTTON_POSITIVE);
+            Button negBtn = d.getButton(AlertDialog.BUTTON_NEGATIVE);
+            Button neuBtn = d.getButton(AlertDialog.BUTTON_NEUTRAL);
+            int visibleCount = 0;
+            ViewGroup btnParent = null;
+            for (Button btn : new Button[]{negBtn, neuBtn, posBtn}) {
+                if (btn != null && btn.getVisibility() == View.VISIBLE) {
+                    visibleCount++;
+                    if (btn.getParent() instanceof ViewGroup) btnParent = (ViewGroup) btn.getParent();
+                }
+            }
+            if (btnParent instanceof android.widget.LinearLayout && visibleCount >= 1) {
+                android.widget.LinearLayout bar = (android.widget.LinearLayout) btnParent;
+                int pH = Math.round(CouiThemeEngine.dp(c, 16));
+                int pB = Math.round(CouiThemeEngine.dp(c, 16));
+                bar.setPadding(pH, Math.round(CouiThemeEngine.dp(c, 8)), pH, pB);
+                // Hide platform spacer view inside ButtonBarLayout so pills evenly fill 100% width
+                for (int i = 0; i < bar.getChildCount(); i++) {
+                    View child = bar.getChildAt(i);
+                    if (!(child instanceof Button)) child.setVisibility(View.GONE);
+                }
+            }
+
+            int idx = 0;
+            for (int which : new int[]{AlertDialog.BUTTON_NEGATIVE,
+                    AlertDialog.BUTTON_NEUTRAL, AlertDialog.BUTTON_POSITIVE}) {
                 Button btn = d.getButton(which);
-                if (btn == null) continue;
-                size(btn, R.dimen.elder_text_body);
+                if (btn == null || btn.getVisibility() != View.VISIBLE) continue;
+                size(btn, R.dimen.elder_text_button);
                 btn.setAllCaps(false);
                 btn.setMinHeight(px(c, R.dimen.elder_touch));
-                btn.setTypeface(null, android.graphics.Typeface.BOLD);
+                btn.setTypeface(android.graphics.Typeface.create("sans-serif-medium",
+                        android.graphics.Typeface.NORMAL));
                 btn.setPadding(btnPadH, btnPadV, btnPadH, btnPadV);
                 btn.setStateListAnimator(null);
 
-                // 危险操作用红字，主确认用主题蓝，其余用中性胶囊
                 CharSequence t = btn.getText();
                 boolean danger = t != null && isDangerWord(t.toString());
-                int fill = dark ? CouiSpecs.DARK_DIALOG_BTN : CouiSpecs.LIGHT_DIALOG_BTN;
+                int neutralFill = dark ? 0x1FFFFFFF : 0x14000000;
                 int pressMask = dark ? CouiSpecs.DARK_PRESS_MASK : CouiSpecs.LIGHT_PRESS_MASK;
                 if (danger) {
-                    btn.setTextColor(CouiThemeEngine.dangerText(dark));
+                    btn.setTextColor(Color.WHITE);
                     btn.setBackground(CouiSquircleDrawable.capsule()
-                            .fill(CouiThemeEngine.errBg(dark))
-                            .pressMask(pressMask));
+                            .fill(CouiThemeEngine.dangerFill(dark))
+                            .pressedFill(CouiThemeEngine.dangerPressed(dark)));
                 } else if (which == AlertDialog.BUTTON_POSITIVE) {
-                    btn.setTextColor(palette.accentText(dark));
+                    btn.setTextColor(Color.WHITE);
                     btn.setBackground(CouiSquircleDrawable.capsule()
-                            .fill(palette.primarySoft(dark))
-                            .pressMask(pressMask));
+                            .fill(palette.primary(dark))
+                            .pressedFill(palette.primaryPressed(dark)));
                 } else {
                     btn.setTextColor(CouiThemeEngine.textPrimary(dark));
                     btn.setBackground(CouiSquircleDrawable.capsule()
-                            .fill(fill)
+                            .fill(neutralFill)
                             .pressMask(pressMask));
                 }
-                ViewGroup.LayoutParams lp = btn.getLayoutParams();
-                if (lp instanceof ViewGroup.MarginLayoutParams) {
-                    ((ViewGroup.MarginLayoutParams) lp).setMarginStart(btnGap);
-                    btn.setLayoutParams(lp);
+                if (btn.getParent() instanceof android.widget.LinearLayout && visibleCount <= 2) {
+                    android.widget.LinearLayout.LayoutParams blp =
+                            new android.widget.LinearLayout.LayoutParams(
+                                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                    if (idx > 0) blp.setMarginStart(btnGap);
+                    btn.setLayoutParams(blp);
                 }
+                idx++;
                 CouiPressFeedback.attach(btn);
             }
             enlargeEdits(d.getWindow() == null ? null : d.getWindow().getDecorView(), c, dark, palette);
@@ -183,7 +227,7 @@ public final class ElderUi {
                     TextView tv = (TextView) v;
                     size(tv, R.dimen.elder_text_body);
                     tv.setTextColor(CouiThemeEngine.textPrimary(dark));
-                    tv.setMinHeight(px(c, R.dimen.elder_touch));
+                    tv.setMinHeight(px(c, R.dimen.coui_row_min));
                     tv.setSingleLine(false);
                     tv.setMaxLines(4);
                     int padV = px(c, R.dimen.elder_gap_s);

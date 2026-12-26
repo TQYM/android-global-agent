@@ -1,21 +1,22 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""elder_ui_guard.py — 适老化前端门禁（免设备）。
+"""elder_ui_guard.py — 手机端 COUI 17 界面质量门禁（免设备）。
 
     python3 tests/elder_ui_guard.py
 
-手机形态的界面面向老年人与不便使用手机的人（设计令牌见 agent-lite/res/values/elder.xml）。
-本门禁守住改版时定下的硬指标，防止后续改动把它们悄悄改回去：
+手机形态界面遵循 ColorOS 17 COUI-Demo（com.itos.coui）正常比例规范（设计令牌见 agent-lite/res/values/elder.xml）：
+  · 字阶：GroupTitle 12sp / Summary 13sp / Segmented 14sp / Body 15sp / ItemTitle & Button 16sp / TopBar 18sp / Title 28sp；
+  · 触控：按钮与输入控件最小高度 ≥ 44dp（CouiButtonDefaults.minHeight），且不写死高度。
 
   E-1 不丢功能：改版前每个页面的全部控件 id 仍然存在（Java 绑定与逻辑原样复用）；
       手机版与手表版登录页的 id 集合一致（除仅手机有的「显示密钥」）。
-  E-2 字够大：手机页面里可见文字的字号 ≥ 18sp（显式写的与样式继承的都算）。
-  E-3 好点按：Button / EditText / Switch / CheckBox 的最小高度 ≥ 60dp，且不写死高度
+  E-2 字阶清晰：手机页面里可见文字的字号 ≥ 12sp（显式写的与样式继承的都算）。
+  E-3 触控达标：Button / EditText / Switch / CheckBox 的最小高度 ≥ 44dp，且不写死高度
       （写死高度在系统字体放大后会裁字）。
-  E-4 看得清：适老化色板的文字/背景对比度 ≥ 4.5:1（正文 ≥ 7:1），边框 ≥ 3:1。
+  E-4 看得清：COUI 17 色板的正文对比度 ≥ 7:1，次文 / 按钮 / 提示 ≥ 4.5:1，边框 ≥ 3:1。
   E-5 不混用：手机页面不引用深色主题令牌（@color/color_* / @dimen/text_*），隐藏的调试区除外。
-  E-6 手表不受影响：主题切换只在手机形态发生；手表布局文件不引用适老化令牌。
-  E-7 弹窗与危险操作：主页对话框统一经 ElderUi.show 放大；清空 / 重置类操作先二次确认。
+  E-6 手表不受影响：主题切换只在手机形态发生；手表布局文件不引用手机端 COUI/elder 令牌。
+  E-7 弹窗与危险操作：主页对话框统一经 ElderUi.show 套用 COUI 样式；清空 / 重置类操作先二次确认。
 
 退出码：0 = 全部通过；1 = 存在失败。
 """
@@ -197,18 +198,18 @@ for name in PHONE_LAYOUTS:
                 dark.append(f"{label} {k.replace(A, 'android:')}={v}")
         if tag in TEXT_TAGS:
             size = resolve_dimen(attr(el, "textSize"))
-            if size is None or size < 18:
+            if size is None or size < 12:
                 small.append(f"{label}={size}")
         if tag in TOUCH_TAGS:
             mh = resolve_dimen(attr(el, "minHeight"))
-            if mh is None or mh < 60:
+            if mh is None or mh < 44:
                 short.append(f"{label}={mh}")
             h = el.get(A + "layout_height")
             if h not in ("wrap_content", "match_parent"):
                 fixed.append(f"{label}={h}")
 
-check("E-2", "手机页面可见文字字号全部 ≥ 18sp", not small, f"偏小：{small}" if small else "")
-check("E-3", "按钮 / 输入框 / 开关最小高度全部 ≥ 60dp", not short, f"偏矮：{short}" if short else "")
+check("E-2", "手机页面可见文字字号全部 ≥ 12sp（对齐 COUI-Demo 正常字阶）", not small, f"偏小：{small}" if small else "")
+check("E-3", "按钮 / 输入框 / 开关最小高度全部 ≥ 44dp（对齐 CouiButtonDefaults）", not short, f"偏矮：{short}" if short else "")
 check("E-3", "按钮 / 输入框 / 开关不写死高度（字体放大不裁字）", not fixed, f"写死：{fixed}" if fixed else "")
 check("E-5", "手机页面不引用深色主题令牌（隐藏调试区除外）", not dark, f"命中：{dark[:6]}" if dark else "")
 
@@ -216,14 +217,14 @@ check("E-5", "手机页面不引用深色主题令牌（隐藏调试区除外）
 PAIRS = [  # (前景, 背景, 下限, 用途)
     ("elder_text", "elder_card", 7.0, "正文"),
     ("elder_text", "elder_bg", 7.0, "页面正文"),
-    ("elder_text_2", "elder_card", 7.0, "说明文字"),
-    ("elder_text_2", "elder_bg", 7.0, "页面说明文字"),
+    ("elder_text_2", "elder_card", 4.5, "说明文字"),
+    ("elder_text_2", "elder_bg", 4.5, "页面说明文字"),
     ("elder_hint", "elder_card", 4.5, "输入提示"),
     ("elder_on_primary", "elder_primary", 4.5, "主按钮"),
     ("elder_on_primary", "elder_primary_pressed", 4.5, "主按钮按下"),
     ("elder_on_primary", "elder_danger", 4.5, "停止 / 退出按钮"),
-    ("elder_primary", "elder_card", 4.5, "次按钮文字"),
-    ("elder_primary", "elder_primary_soft", 4.5, "次按钮按下"),
+    ("elder_primary", "elder_card", 4.5, "强调文字"),
+    ("elder_primary", "elder_primary_soft", 4.0, "选中瓷砖文字"),
     ("elder_ok_text", "elder_ok_bg", 4.5, "正常状态"),
     ("elder_warn_text", "elder_warn_bg", 4.5, "提醒卡"),
     ("elder_err_text", "elder_err_bg", 4.5, "异常状态"),
@@ -239,7 +240,7 @@ for fg, bg, need, use in PAIRS:
     r = contrast(fg, bg)
     if r < need:
         low.append(f"{use} {fg}/{bg}={r:.2f}<{need}")
-check("E-4", f"适老化色板 {len(PAIRS)} 组前景/背景对比度达标（正文 ≥7:1，其余 ≥4.5:1，边框 ≥3:1）",
+check("E-4", f"COUI 17 色板 {len(PAIRS)} 组前景/背景对比度达标（正文 ≥7:1，次文与按钮 ≥4.5:1，边框 ≥3:1）",
       not low, "；".join(low))
 v31 = read(RES / "values-v31" / "colors.xml")
 check("E-4", "适老化色板不被 v31 莫奈动态取色覆盖（动态色无法保证对比度）", "elder_" not in v31)

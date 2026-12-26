@@ -81,14 +81,14 @@ public class OverlayController {
                 svc.getResources().getDisplayMetrics());
     }
 
-    /** 字号：手机放大约 1.4 倍且不低于 18sp（胶囊等纯展示文字由调用方单独取值）。 */
+    /** 字号：手机采用 COUI 17 正常比例（与手表一致，不再 1.4x 放大）。 */
     private float ts(float base) {
-        return roomy ? Math.max(18f, Math.round(base * 1.4f)) : base;
+        return base;
     }
 
-    /** 可点控件高度：手机不低于 60dp（适老化规范触控区 ≥ 60×60dp）。 */
+    /** 可点控件高度：手机遵循 COUI 17 标准 44dp 最小触控高度。 */
     private int th(int baseDp) {
-        return dp(roomy ? Math.max(baseDp, 60) : baseDp);
+        return dp(roomy ? Math.max(baseDp, 44) : baseDp);
     }
 
     /** 构造底部沉浸窗口参数 */
@@ -326,15 +326,9 @@ public class OverlayController {
         });
     }
 
-    /** 提问卡片的按钮布局参数：手表横排按权重分宽；手机竖排、每个占满一行。 */
+    /** 提问卡片的按钮布局参数：COUI 17 正常比例横排按权重分宽。 */
     private LinearLayout.LayoutParams askBtnLp(float weight, boolean gapAfter) {
-        if (roomy) {
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, th(42));
-            if (gapAfter) lp.bottomMargin = dp(8);
-            return lp;
-        }
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(42), weight);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, th(44), weight);
         if (gapAfter) lp.rightMargin = dp(8);
         return lp;
     }
@@ -368,10 +362,9 @@ public class OverlayController {
                 etLp.topMargin = dp(12);
                 box.addView(etAnswer, etLp);
 
-                // 快捷操作栏（确认完成 / 是 / 否 / 提交）
+                // 快捷操作栏（确认完成 / 发送输入 / 跳过）：COUI 正常比例单行紧凑横排
                 LinearLayout btnRow = new LinearLayout(svc);
-                // 手机放大后三个按钮挤在一行会折行被裁：改为上下排列、每个占满一行
-                btnRow.setOrientation(roomy ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+                btnRow.setOrientation(LinearLayout.HORIZONTAL);
                 btnRow.setGravity(Gravity.CENTER_VERTICAL);
                 LinearLayout.LayoutParams btnRowLp = new LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -529,22 +522,21 @@ public class OverlayController {
         // 左侧 AI 状态呼吸点
         tvIslandDot = new TextView(svc);
         tvIslandDot.setText("●");
-        tvIslandDot.setTextSize(roomy ? 14 : 12);
+        tvIslandDot.setTextSize(12);
         tvIslandDot.setTextColor(MonetColors.accent(svc));
         tvIslandDot.setGravity(Gravity.CENTER);
-        box.addView(tvIslandDot, new LinearLayout.LayoutParams(dp(roomy ? 24 : 18), dp(roomy ? 24 : 18)));
+        box.addView(tvIslandDot, new LinearLayout.LayoutParams(dp(18), dp(18)));
 
         // 中间实时滚动文本
         tvCapsule = new TextView(svc);
         tvCapsule.setTextColor(0xFFFFFFFF);
-        // 胶囊压在其它应用之上且会进入截图：只适度放大（13→16sp），不按卡片比例放大
-        tvCapsule.setTextSize(roomy ? 16 : 13);
+        tvCapsule.setTextSize(13);
         tvCapsule.setTypeface(null, android.graphics.Typeface.BOLD);
         tvCapsule.setSingleLine(true);
         tvCapsule.setEllipsize(android.text.TextUtils.TruncateAt.MARQUEE);
         tvCapsule.setMarqueeRepeatLimit(-1);
         tvCapsule.setSelected(true);
-        tvCapsule.setMaxWidth(dp(roomy ? 260 : 220));
+        tvCapsule.setMaxWidth(dp(220));
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         tlp.leftMargin = dp(8);
@@ -878,7 +870,7 @@ public class OverlayController {
         circle.setShape(android.graphics.drawable.GradientDrawable.OVAL);
         circle.setColor(color);
         icon.setBackground(circle);
-        row.addView(icon, new LinearLayout.LayoutParams(dp(roomy ? 44 : 34), dp(roomy ? 44 : 34)));
+        row.addView(icon, new LinearLayout.LayoutParams(dp(34), dp(34)));
 
         TextView tv = new TextView(svc);
         tv.setText(title);

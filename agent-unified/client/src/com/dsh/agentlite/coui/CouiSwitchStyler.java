@@ -29,10 +29,11 @@ public final class CouiSwitchStyler {
 
     public static void apply(Switch sw, Context ctx, boolean dark, CouiSpecs.PaletteSpec palette) {
         if (sw == null || ctx == null) return;
-        int trackW = dp(ctx, 56);
-        int trackH = dp(ctx, 32);
-        int thumbD = dp(ctx, 24);
-        int thumbPad = dp(ctx, 4);
+        // Exact CouiSwitchDefaults dimensions: 44x24dp track, 18dp circular thumb, 3dp padding
+        int trackW = dp(ctx, 44);
+        int trackH = dp(ctx, 24);
+        int thumbD = dp(ctx, 18);
+        int thumbPad = dp(ctx, 3);
 
         int onTrack = palette.primary(dark);
         int offTrack = dark ? CouiSpecs.DARK_SWITCH_TRACK_OFF : CouiSpecs.LIGHT_SWITCH_TRACK_OFF;
