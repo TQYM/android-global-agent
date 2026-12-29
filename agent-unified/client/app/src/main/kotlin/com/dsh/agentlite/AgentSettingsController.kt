@@ -39,7 +39,8 @@ class AgentSettingsController(
     state.singleModel = prefs.singleModelMode()
     state.syncEnabled = prefs.syncEnabled()
     state.syncServer = prefs.syncServer()
-    state.advancedExpanded = !prefs.credentialRoute(prefs.model()).isUsable()
+    // 高级设置默认收起，避免普通用户和长辈打开设置页就看到一长串英文接口参数
+    state.advancedExpanded = false
     refreshDynamic()
   }
 
@@ -67,19 +68,20 @@ class AgentSettingsController(
 
   private fun refreshAccount() {
     state.loggedIn = prefs.loggedIn()
-    if (prefs.loggedIn()) {
-      val tail = when {
-        prefs.accountInvalid() -> " · 令牌已失效，请重新登录"
-        prefs.syncDeviceId().isEmpty() -> " · 本机未绑定设备"
-        else -> " · 本机已绑定"
-      }
-      state.accountText = "${prefs.accountName()}（${prefs.accountId()}）$tail"
-    } else {
-      state.accountText = "还没登录：做过的事和记住的事只存在这台手机上"
-    }
     val q = maxOf(0L, prefs.accountQuota())
     val used = maxOf(0L, prefs.accountQuotaUsed())
-    state.quotaText = "剩余额度：$q（已用 $used；1 额度约等于 1000 字用量）"
+    if (prefs.loggedIn()) {
+      state.accountText = if (prefs.accountInvalid()) {
+        "账号：${prefs.accountName()}（登录已过期）"
+      } else {
+        "账号：${prefs.accountName()}"
+      }
+      val bindNote = if (prefs.syncDeviceId().isEmpty()) "本机未绑定" else "本机已绑定"
+      state.quotaText = "剩余额度 $q（已用 $used）· $bindNote"
+    } else {
+      state.accountText = "未登录账号（点此登录）"
+      state.quotaText = "不登录也能用，记录只存在本机"
+    }
     onAccountChanged?.invoke()
   }
 
@@ -97,6 +99,8 @@ class AgentSettingsController(
 
   private fun refreshKeepAlive() {
     state.keepAliveText = KeepAliveGuide.summary(activity) + "\n" + KeepAliveGuide.advice(activity)
+    state.a11yOk = KeepAliveGuide.a11yBound()
+    state.batteryOk = KeepAliveGuide.ignoringBattery(activity)
   }
 
   private fun refreshDisplay() {
@@ -285,7 +289,20 @@ class AgentSettingsController(
     )
     prefs.setPlannerModel(state.plannerModel.trim())
     toast("配置已保存")
-    CredentialRouteUi.showChooser(activity, prefs) { refreshAccount() }
+    val current = prefs.credentialRoute(prefs.model())
+    state.credentialChooserMessage = "当前：${current.payerLabel()}\n${current.userMessage()}\n\n" +
+      "账号额度由应用账号扣减；自己的配置由对应服务账号计费。\n" +
+      "选择对新任务生效；失败时不会自动换来源。"
+  }
+
+  override fun onSelectCredentialChannel(useOwnKey: Boolean) {
+    prefs.selectCredentialChannel(useOwnKey)
+    refreshAccount()
+    if (!useOwnKey && !prefs.loggedIn()) {
+      activity.startActivity(Intent(activity, LoginActivity::class.java))
+    } else {
+      toast(prefs.credentialRoute(prefs.model()).userMessage())
+    }
   }
 
   override fun onResetTokensConfirmed() {

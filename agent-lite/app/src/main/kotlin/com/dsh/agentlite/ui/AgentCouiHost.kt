@@ -79,6 +79,11 @@ object AgentCouiHost {
   }
 
   @JvmStatic
+  fun showCredentialChooserDialog(state: AgentMainUiState, message: String) {
+    state.dialog = MainDialogState.CredentialChooser(message)
+  }
+
+  @JvmStatic
   fun showReloginDialog(state: AgentMainUiState) {
     state.dialog = MainDialogState.ReloginPrompt
   }

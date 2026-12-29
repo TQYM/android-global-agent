@@ -47,8 +47,8 @@
 
 - **构建配置**：`agent-lite/settings.gradle.kts`、`build.gradle.kts`、`app/build.gradle.kts`、`gradle/libs.versions.toml`（Gradle 9.4.1 / AGP 9.2.1 / Kotlin 2.3.0 / Compose BOM 2026.09.00），`generateAgentLiteConfig` 生成 `DevConfig.java`（强制 `API_KEY = ""`）与 `PinnedCa.java`，`./gradlew :app:assembleDebug` 一键产出 APK。
 - **Compose 页面层**（`agent-lite/app/src/main/kotlin/com/dsh/agentlite/`）：
-  - `ui/AgentCouiTheme.kt`：根页面使用 `CollapsingTopAppBar`（`32dp → 24dp` 滚动缩小固定 + AGSL `useCouiBlur = true` 渐进模糊 + `contentPadding` 弹簧补偿）；二级页使用 `LargeTopAppBar` + `TopAppBarButton` 返回圆球实现 `40sp → 18sp` 弧线折叠；外层包裹 `ProvideCouiMenuBackdrop` 为底部 `45dp` COUI 弹窗提供 Fast Kawase 毛玻璃材质。
-  - `ui/AgentMainScreen.kt`：3 Tab（`助手` / `功能` / `设置`）`HorizontalPager` + 真实悬浮玻璃 `NavigationBar`（`showSelectionIndicator = false` 无灰块、拖拽跨项触感、左侧深浅色即时切换圆球、右侧主题色/红色焦散语音 FAB、IME 弹出自动隐藏），首页遵循 `COUI-Demo` 极简 `Group` + `Item` + `Divider(startIndent = 56.dp)` + 尾部 `ItemValue` 语法。
+  - `ui/AgentCouiTheme.kt`：首页（Tab 0 `Agent Lite`）使用 `CollapsingTopAppBar` + 常驻 `SearchBar`，上滑时大标题完全淡出消失（对齐 `COUI-Demo` 与 ColorOS 17 系统设置首页），仅保留顶部悬浮毛玻璃搜索栏与 AGSL `useCouiBlur = true` 渐进模糊；二级页使用 `LargeTopAppBar` + `TopAppBarButton` 返回圆球实现 `40sp → 18sp` 弧线折叠；外层包裹 `ProvideCouiMenuBackdrop` 为全应用底部 `45dp` COUI 弹窗提供 Fast Kawase 毛玻璃材质；同步使用 `WindowCompat.getInsetsController` 保障 Android 17 首帧状态栏图标明暗对比。
+  - `ui/AgentMainScreen.kt`：3 Tab（`助手` / `功能` / `设置`）`HorizontalPager` + 真实悬浮玻璃 `NavigationBar`（`showSelectionIndicator = false` 无灰块、拖拽跨项触感、左侧深浅色即时切换圆球、右侧主题色/红色焦散语音 FAB、IME/搜索展开自动隐藏）；首页采用适老友好的无术语文案（`我要说话`/`开始帮忙`/`立即停止`）、操作缺项置顶引导、点例句自动回顶提示与纯 `Group`/`Item`/`ItemValue` 卡片语法。
   - `ui/AgentSettingsBody.kt` & `AgentSettingsController.kt`：统一驱动主页设置 Tab 与独立二级 `SettingsActivity`，直接使用 `SegmentedControl`、4×2 四色叠点主题网格、`Switch`（1.3x 拖拽拉伸 + 302 振感）与无边框 `TextField`。
   - `ui/AgentSecondaryScreens.kt` & `ui/AgentCouiHost.kt`：`SettingsActivity`、`LoginActivity`、`PurchaseActivity`、`AssistActivity`（真实 `45dp` `BottomSheet`）与 Java `ComponentActivity` 桥接。
 - **真机实测（PLK110 · Android 17 / API 37）**：`adb install -r` 直装通过、崩溃日志为 0，实机截屏验证首页/二级设置页上下滑大标题缩小与 AGSL 渐进模糊、`HorizontalPager` 切页、无灰块悬浮玻璃底栏、即时浅色/OLED 深色切换与底部 45dp Kawase 弹窗全部生效。

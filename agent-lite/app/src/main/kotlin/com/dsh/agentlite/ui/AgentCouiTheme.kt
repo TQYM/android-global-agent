@@ -41,6 +41,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -60,6 +62,7 @@ import com.itos.coui.icon.Icon as CouiIcon
 import com.itos.coui.layout.Scaffold as CouiScaffold
 import com.itos.coui.menu.ProvideCouiMenuBackdrop
 import com.itos.coui.menu.rememberCouiWindowBackdrop
+import com.itos.coui.search.CouiSearchBarState
 import com.itos.coui.shape.CouiCapsuleShape
 import com.itos.coui.shape.CouiShape
 import com.itos.coui.text.CouiTextKind
@@ -106,8 +109,18 @@ internal fun AgentCouiTheme(
     )
   }
 
+  val view = LocalView.current
   SideEffect {
-    (ctx as? Activity)?.let { CouiThemeEngine.applySystemBars(it, dark) }
+    val act = ctx as? Activity
+    if (act != null) {
+      val win = act.window
+      if (win != null) {
+        val ctrl = WindowCompat.getInsetsController(win, view)
+        ctrl.isAppearanceLightStatusBars = !dark
+        ctrl.isAppearanceLightNavigationBars = !dark
+      }
+      CouiThemeEngine.applySystemBars(act, dark)
+    }
   }
 
   CouiTheme(darkTheme = dark, colorScheme = scheme) {
@@ -136,6 +149,8 @@ internal fun AgentCouiPage(
   onBack: (() -> Unit)? = null,
   hasActions: Boolean = false,
   actions: @Composable RowScope.() -> Unit = {},
+  searchState: CouiSearchBarState? = null,
+  searchBar: (@Composable () -> Unit)? = null,
   bottomBar: @Composable () -> Unit = {},
   overlayDialogs: @Composable () -> Unit = {},
   content: @Composable (PaddingValues) -> Unit
@@ -159,17 +174,31 @@ internal fun AgentCouiPage(
         windowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout),
         topBar = {
           if (onBack == null && !hasActions) {
-            // Root tab page (identical to COUI-Demo's Home/Effects/Settings root tabs):
-            // compact, balanced CollapsingTopAppBar (32dp -> 24dp pinned on scroll + AGSL progressive blur),
-            // with zero wasted back-button row above the title.
-            CouiCollapsingTopAppBar(
-              state = behavior.state,
-              title = title,
-              color = scheme.onSurface,
-              backgroundColor = scheme.background,
-              dark = dark,
-              useCouiBlur = true
-            )
+            if (searchBar != null && searchState != null) {
+              // Home root page (identical to COUI-Demo Home & ColorOS 17 Settings Home):
+              // CollapsingTopAppBar + SearchBar -> big 40sp title smoothly fades out and disappears
+              // completely on scroll up, leaving only the pinned frosted SearchBar under status bar.
+              CouiCollapsingTopAppBar(
+                state = behavior.state,
+                searchState = searchState,
+                title = title,
+                color = scheme.onSurface,
+                backgroundColor = scheme.background,
+                dark = dark,
+                useCouiBlur = true,
+                searchBar = searchBar
+              )
+            } else {
+              // Root sibling tab without search bar (identical to COUI-Demo Effects/Settings tabs).
+              CouiCollapsingTopAppBar(
+                state = behavior.state,
+                title = title,
+                color = scheme.onSurface,
+                backgroundColor = scheme.background,
+                dark = dark,
+                useCouiBlur = true
+              )
+            }
           } else {
             // Secondary page with back orb (identical to COUI-Demo's secondary pages):
             // LargeTopAppBar shrinks 40sp -> 18sp along COUI 17's curved arc beside the back orb.

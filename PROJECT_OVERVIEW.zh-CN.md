@@ -2766,3 +2766,11 @@ adb shell "rm /sdcard/Android/data/com.dsh.agentlite/files/project_progress.txt"
 - 16:36 同步 `agent-unified/client` 镜像（扩展 `sync-sources.sh` 排除 Gradle 产物/本机密钥）并更新 `docs/COUI_17_FRONTEND_OPTIMIZATION.zh-CN.md`，全量门禁复跑全绿（源:文件:agent-unified/scripts/sync-sources.sh；测试）
 - 16:36 终态: done（已直接复用真实 `com.itos.coui` 模块完成手机 5 页并直装 PLK110 真机验收通过；改动留在工作区待确认提交推送）
 
+### 2026-12-29 19:23 +08 · 项目:agent-lite · 会话:f7eaf2a8 · 首页大标题上滑淡出对齐 COUI-Demo
+- 19:24 真机比对 `COUI-Demo` 首页（`组件`）与 ColorOS 17 系统设置首页，确认首页大标题通过 `CollapsingTopAppBar` + 常驻 `SearchBar` 在上滑时完全淡出消失而非缩小固定（源:用户请求；命令:adb exec-out screencap）
+- 19:25 更新 `AgentCouiTheme.kt` 与 `AgentMainScreen.kt`：首页（Tab 0 `Agent Lite`）接入真实 `com.itos.coui.search.SearchBar` + `HomeSearchOverlay` 即时搜索/直达执行，上滑时 `Agent Lite` 大标题淡出至 0 并仅保留顶部毛玻璃搜索栏，二级页仍保留返回圆球弧线折叠（源:文件:agent-lite/app/src/main/kotlin/com/dsh/agentlite/ui/AgentMainScreen.kt）
+- 19:27 `gradlew :app:assembleDebug` 编译并 `adb install -r` 直装 PLK110，实机截屏验证浅色/OLED 深色上滑 `Agent Lite` 完全消失、零崩溃；同步 `agent-unified/client` 镜像且全量门禁全绿（源:命令:adb install -r；测试）
+- 19:33 全局适老化操作逻辑与 COUI 一致性复查优化：取消未登录冷启强跳登录页；无障碍未开/任务运行中置顶一键卡；点快捷例句平滑回顶+柔和反馈条+一键清空；清零首屏与功能页技术术语（`我要说话`/`开始帮忙`/`立即停止`）；设置页默认收起高级项并加保活红绿状态标；`CredentialRouteUi` 切原生 45dp Kawase 弹窗；`PurchaseActivity` 去套娃改纯 COUI 列表；修复 `AssistActivity` 浅色底抽屉输入框对比度及 Android 17 首帧状态栏图标反色（源:用户请求；文件:agent-lite/app/src/main/kotlin/com/dsh/agentlite/ui/AgentMainScreen.kt）
+- 19:35 重编直装 PLK110 实机全屏验收（首页/例句/上滑淡出/功能/充值/登录/设置零崩溃），同步 `agent-unified/client` 7 处变更且 4 项门禁全绿（22/17/9/18）（源:命令:adb install -r；测试）
+- 19:36 终态: done（已提交推送至 `fork/feat/agent-lite-coui-17-ui`）
+

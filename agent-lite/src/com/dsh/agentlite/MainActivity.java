@@ -197,11 +197,10 @@ public class MainActivity extends ComponentActivity implements AgentEngine.Liste
             }
         }
 
-        // 未登录引导：启动后直接打开登录页（不强制——返回键可回到主页继续本机使用）。
-        // 手表形态同样只做引导，登录页自带圆形屏安全边距。
-        // 已登录：带着有效会话启动局域网直连服务（密钥在登录时已派生并落盘）。
+        // 未登录时手机端直接停留在主页（避免每次冷启动强行跳登录页打断长辈操作）；
+        // 发起任务无凭据时再通过 COUI 弹窗一步引导登录或选择通道。手表形态仍保留首次引导。
         if (!prefs.loggedIn()) {
-            if (b == null && !loginGuideShown) {
+            if (watchUi && b == null && !loginGuideShown) {
                 loginGuideShown = true;
                 ui.postDelayed(() -> {
                     if (!isFinishing() && !prefs.loggedIn()) {
@@ -459,9 +458,9 @@ public class MainActivity extends ComponentActivity implements AgentEngine.Liste
             public void onExampleSelected(String text) {
                 couiMain.setTaskText(text);
                 if (text.endsWith("：")) {
-                    say("请接着输入要我记住的事，例如：记一下：我住在3号楼2单元。然后点「开始」。");
+                    say("请在上方接着写要记住的事（例如：记一下：我家住3号楼），再点「开始帮忙」。");
                 } else {
-                    say("已填好：「" + text + "」。确认没问题，就点下面的「开始」。");
+                    say("已填好「" + text + "」，点蓝色「开始帮忙」即可执行。");
                 }
             }
 
@@ -473,6 +472,11 @@ public class MainActivity extends ComponentActivity implements AgentEngine.Liste
                     couiMain.setSelectedTab(2);
                     couiSettingsCtrl.refreshDynamic(true);
                 }
+            }
+
+            @Override
+            public void onOpenPurchase() {
+                startActivity(new Intent(MainActivity.this, PurchaseActivity.class));
             }
 
             @Override
@@ -571,7 +575,22 @@ public class MainActivity extends ComponentActivity implements AgentEngine.Liste
 
             @Override
             public void onOpenCredentialChooser() {
-                CredentialRouteUi.showChooser(MainActivity.this, prefs, MainActivity.this::refreshAccount);
+                CredentialRoute current = prefs.credentialRoute(prefs.model());
+                String msg = "当前：" + current.payerLabel() + "\n" + current.userMessage()
+                        + "\n\n账号额度由应用账号扣减；自己的配置由对应服务账号计费。\n"
+                        + "选择对新任务生效；失败时不会自动换来源。";
+                AgentCouiHost.showCredentialChooserDialog(couiMain, msg);
+            }
+
+            @Override
+            public void onSelectCredentialChannel(boolean useOwnKey) {
+                prefs.selectCredentialChannel(useOwnKey);
+                refreshAccount();
+                if (!useOwnKey && !prefs.loggedIn()) {
+                    startActivity(new Intent(MainActivity.this, LoginActivity.class));
+                } else {
+                    say(prefs.credentialRoute(prefs.model()).userMessage());
+                }
             }
 
             @Override

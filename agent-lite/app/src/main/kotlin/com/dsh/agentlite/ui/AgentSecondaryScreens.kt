@@ -35,6 +35,7 @@ import com.itos.coui.button.CouiButtonStyle
 import com.itos.coui.checkbox.Checkbox as CouiCheckbox
 import com.itos.coui.dialog.CouiDialogAction
 import com.itos.coui.effect.couiButtonFeedback
+import com.itos.coui.layout.CouiPageDefaults
 import com.itos.coui.layout.Divider as CouiDivider
 import com.itos.coui.layout.Group as CouiGroup
 import com.itos.coui.layout.Item as CouiItem
@@ -128,7 +129,7 @@ internal fun AgentLoginScreen(
           AgentCouiDialog(
             onDismissRequest = { state.confirmRegister = false },
             title = "注册新账号",
-            message = "将创建新账号并获得 500 units 试用额度。\n\n· ${state.nameRule}\n· ${state.keyRule}\n\n账号密钥无法找回，请自行妥善保存。",
+            message = "将为您创建新账号并赠送 500 试用额度。\n\n· ${state.nameRule}\n· ${state.keyRule}\n\n账号密钥丢失无法找回，请用纸笔记妥善保存。",
             dark = dark,
             dismissAction = CouiDialogAction("取消", onClick = { state.confirmRegister = false }),
             confirmAction = CouiDialogAction(
@@ -250,12 +251,12 @@ internal fun AgentLoginScreen(
           }
         }
 
-        CouiGroup(title = "说明与同步目标") {
+        CouiGroup(title = "说明与提示") {
           CouiItem(
-            title = { CouiText(text = "账号规则", kind = CouiTextKind.ItemTitle, color = scheme.onSurface) },
+            title = { CouiText(text = "不登录也可以用", kind = CouiTextKind.ItemTitle, color = scheme.onSurface) },
             summary = {
               CouiText(
-                text = "· ${state.nameRule}\n· ${state.keyRule}\n· ${state.syncTarget}",
+                text = "点上方「稍后再说」即可先在本机使用。\n· ${state.nameRule}\n· ${state.keyRule}",
                 kind = CouiTextKind.ItemSummary,
                 color = scheme.onSurfaceVariant
               )
@@ -300,7 +301,6 @@ internal fun AgentPurchaseScreen(
   cb: AgentPurchaseCallbacks
 ) {
   val scrollState = rememberScrollState()
-  val tileShape = remember { CouiShape(16.dp, 3f) }
   AgentCouiTheme(themeMode = state.themeMode, paletteId = state.paletteId) { dark, _, scheme ->
     AgentCouiPage(
       title = "额度充值",
@@ -315,10 +315,42 @@ internal fun AgentPurchaseScreen(
           .padding(innerPadding)
           .padding(bottom = 28.dp)
       ) {
-        CouiGroup(title = "DeepSeek API Key") {
+        CouiGroup(
+          title = "第一步：在 DeepSeek 官方页面充值",
+          footer = "付款由您本人在 DeepSeek 官方网页完成，本软件不代收任何费用。"
+        ) {
+          val packs = listOf(
+            "体验充值 · 约 ￥5" to "适合先试一试，按实际使用量扣费",
+            "日常充值 · 约 ￥18" to "适合平时每天帮忙点手机",
+            "常用充值 · 约 ￥48" to "适合经常使用，余额随时在官方可查"
+          )
+          packs.forEachIndexed { idx, (title, note) ->
+            CouiItem(
+              icon = { AgentGlyphIcon(AgentGlyph.TokenBars, dark) },
+              title = { CouiText(text = title, kind = CouiTextKind.ItemTitle, color = scheme.onSurface) },
+              summary = { CouiText(text = note, kind = CouiTextKind.ItemSummary, color = scheme.onSurfaceVariant) },
+              trailing = { CouiChevron() },
+              onClick = cb::onOpenBuyPage
+            )
+            if (idx < packs.lastIndex) CouiDivider(startIndent = 56.dp)
+          }
+          CouiDivider()
+          Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+            CouiButton(
+              modifier = Modifier.fillMaxWidth(),
+              style = CouiButtonStyle.Primary,
+              dark = dark,
+              onClick = cb::onOpenBuyPage
+            ) {
+              CouiText(text = "去 DeepSeek 官方充值页", kind = CouiTextKind.Button)
+            }
+          }
+        }
+
+        CouiGroup(title = "第二步：创建并粘贴密钥") {
           CouiItem(
             icon = { AgentGlyphIcon(AgentGlyph.AuthLock, dark) },
-            title = { CouiText(text = "当前凭据", kind = CouiTextKind.ItemTitle, color = scheme.onSurface) },
+            title = { CouiText(text = "当前密钥状态", kind = CouiTextKind.ItemTitle, color = scheme.onSurface) },
             summary = { CouiText(text = state.keyLabel, kind = CouiTextKind.ItemSummary, color = scheme.onSurfaceVariant) }
           )
           CouiDivider()
@@ -326,14 +358,14 @@ internal fun AgentPurchaseScreen(
             value = state.keyInput,
             onValueChange = { state.keyInput = it },
             enabled = !state.hasKey && !state.busy,
-            title = "API Key",
-            placeholder = "粘贴 DeepSeek sk-… 密钥",
+            title = "粘贴您的密钥",
+            placeholder = "粘贴以 sk- 开头的密钥",
             dark = dark
           )
           CouiDivider()
           CouiItem(
-            title = { CouiText(text = "单模型模式", kind = CouiTextKind.ItemTitle, color = scheme.onSurface) },
-            summary = { CouiText(text = "所有语音与规划统一使用主模型，避免额外按量计费", kind = CouiTextKind.ItemSummary, color = scheme.onSurfaceVariant) },
+            title = { CouiText(text = "省心单模型模式", kind = CouiTextKind.ItemTitle, color = scheme.onSurface) },
+            summary = { CouiText(text = "统一使用一个主模型，避免额外按量扣费", kind = CouiTextKind.ItemSummary, color = scheme.onSurfaceVariant) },
             trailing = {
               CouiSwitch(
                 checked = state.singleModel,
@@ -357,7 +389,7 @@ internal fun AgentPurchaseScreen(
               dark = dark,
               onClick = cb::onOpenKeysPage
             ) {
-              CouiText(text = "去创建 API Key", kind = CouiTextKind.Button)
+              CouiText(text = "去创建密钥", kind = CouiTextKind.Button)
             }
             CouiButton(
               modifier = Modifier.weight(1f),
@@ -367,7 +399,7 @@ internal fun AgentPurchaseScreen(
               onClick = cb::onSaveOrClearKey
             ) {
               CouiText(
-                text = if (state.busy) "校验中…" else if (state.hasKey) "更换 API Key" else "保存 API Key",
+                text = if (state.busy) "验证中…" else if (state.hasKey) "更换密钥" else "保存并启用",
                 kind = CouiTextKind.Button
               )
             }
@@ -379,50 +411,6 @@ internal fun AgentPurchaseScreen(
                 bg = if (state.messageError) agentErrBg(dark) else agentOkBg(dark),
                 fg = if (state.messageError) agentErrText(dark) else agentOkText(dark)
               )
-            }
-          }
-        }
-
-        CouiGroup(
-          title = "在 DeepSeek 官方页面充值",
-          footer = "支付由您本人在 DeepSeek 官方页面完成，App 内不代收任何费用。"
-        ) {
-          Column(
-            modifier = Modifier.fillMaxWidth().padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-          ) {
-            val tileBg = if (dark) Color(0xFF262628) else Color(0xFFF5F6F7)
-            val packs = listOf(
-              "体验包 · 约 ￥5" to "适合先试一小段 · 默认 deepseek-flash",
-              "标准包 · 约 ￥18" to "日常使用 · 按实际用量扣减",
-              "专业包 · 约 ￥48" to "重度使用 · 随时在官方控制台查看余额"
-            )
-            packs.forEach { (title, note) ->
-              val src = remember(title) { MutableInteractionSource() }
-              Row(
-                modifier = Modifier
-                  .fillMaxWidth()
-                  .clip(tileShape)
-                  .background(tileBg)
-                  .couiButtonFeedback(dark, src, enabled = true)
-                  .clickable(src, null, role = Role.Button, onClick = cb::onOpenBuyPage)
-                  .padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically
-              ) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                  CouiText(text = title, kind = CouiTextKind.ItemTitle, color = scheme.onSurface)
-                  CouiText(text = note, kind = CouiTextKind.ItemSummary, color = scheme.onSurfaceVariant)
-                }
-                CouiChevron()
-              }
-            }
-            CouiButton(
-              modifier = Modifier.fillMaxWidth(),
-              style = CouiButtonStyle.Primary,
-              dark = dark,
-              onClick = cb::onOpenBuyPage
-            ) {
-              CouiText(text = "去 DeepSeek 官方充值页", kind = CouiTextKind.Button)
             }
           }
         }
@@ -484,27 +472,42 @@ internal fun AgentAssistScreen(
           }
         )
       ) {
+        val insetColors = CouiPageDefaults.themeColors(dark).copy(
+          card = if (dark) Color(0x14FFFFFF) else Color(0xFFF3F4F6)
+        )
         Column(
           modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
           verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-          CouiText(text = state.hint, kind = CouiTextKind.ItemSummary, color = scheme.onSurfaceVariant)
-          CouiGroup {
+          val isRec = state.micState == AGENT_MIC_REC
+          AgentStatusPill(
+            text = state.hint,
+            bg = when (state.micState) {
+              AGENT_MIC_REC -> agentErrBg(dark)
+              AGENT_MIC_BUSY -> agentOkBg(dark)
+              else -> if (dark) Color(0x14FFFFFF) else Color(0xFFF3F4F6)
+            },
+            fg = when (state.micState) {
+              AGENT_MIC_REC -> agentErrText(dark)
+              AGENT_MIC_BUSY -> agentOkText(dark)
+              else -> scheme.onSurface
+            }
+          )
+          CouiGroup(colors = insetColors) {
             CouiTextField(
               value = state.input,
               onValueChange = { state.input = it },
-              placeholder = "例如：打开微信、调大音量…",
+              placeholder = "例如：打开微信、把声音调大一点…",
               minLines = 2,
               maxLines = 4,
               dark = dark
             )
           }
           Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            val isRec = state.micState == AGENT_MIC_REC
             val micText = when (state.micState) {
-              AGENT_MIC_REC -> "停止录音"
-              AGENT_MIC_BUSY -> "识别中…"
-              else -> "语音输入"
+              AGENT_MIC_REC -> "说完了"
+              AGENT_MIC_BUSY -> "听懂中…"
+              else -> "我要说话"
             }
             CouiButton(
               modifier = Modifier.weight(1f),
@@ -522,7 +525,7 @@ internal fun AgentAssistScreen(
               dark = dark,
               onClick = cb::onRun
             ) {
-              CouiText(text = "开始执行", kind = CouiTextKind.Button)
+              CouiText(text = "开始帮忙", kind = CouiTextKind.Button)
             }
           }
           Spacer(Modifier.height(12.dp))

@@ -47,6 +47,8 @@ class AgentSettingsUiState {
 
   // KeepAlive
   var keepAliveText by mutableStateOf("")
+  var a11yOk by mutableStateOf(false)
+  var batteryOk by mutableStateOf(false)
 
   // Advanced config
   var advancedExpanded by mutableStateOf(false)
@@ -72,6 +74,7 @@ class AgentSettingsUiState {
   // Feedback / Dialogs
   var infoDialogTitle by mutableStateOf<String?>(null)
   var infoDialogMessage by mutableStateOf<String?>(null)
+  var credentialChooserMessage by mutableStateOf<String?>(null)
   var confirmResetTokens by mutableStateOf(false)
   var confirmLogout by mutableStateOf(false)
   var reloginPrompt by mutableStateOf(false)
@@ -91,6 +94,7 @@ interface AgentSettingsCallbacks {
   fun onSingleModelChanged(enabled: Boolean)
   fun onTestAsr()
   fun onSaveModelConfig()
+  fun onSelectCredentialChannel(useOwnKey: Boolean)
   fun onResetTokensConfirmed()
   fun onRefreshDisplay()
   fun onCalibrateDisplay()
@@ -205,39 +209,60 @@ internal fun AgentSettingsBody(
     }
   }
 
-  // 3. 权限与保活
-  CouiGroup(title = "权限与保活") {
-    if (state.keepAliveText.isNotEmpty()) {
-      CouiItem(
-        icon = { AgentGlyphIcon(AgentGlyph.KeepAliveShield, dark) },
-        title = { CouiText(text = "运行状态", kind = CouiTextKind.ItemTitle, color = scheme.onSurface) },
-        summary = { CouiText(text = state.keepAliveText, kind = CouiTextKind.ItemSummary, color = scheme.onSurfaceVariant) }
-      )
-      CouiDivider(startIndent = 56.dp)
-    }
+  // 3. 让助手稳定工作（一眼看出哪些开关已开启）
+  CouiGroup(title = "让助手稳定工作") {
     CouiItem(
-      title = { CouiText(text = "开启无障碍服务", kind = CouiTextKind.ItemTitle, color = scheme.onSurface) },
-      summary = { CouiText(text = "允许助手阅读屏幕与点击操作", kind = CouiTextKind.ItemSummary, color = scheme.onSurfaceVariant) },
-      trailing = { CouiChevron() },
+      icon = { AgentGlyphIcon(AgentGlyph.KeepAliveShield, dark) },
+      title = { CouiText(text = "无障碍服务", kind = CouiTextKind.ItemTitle, color = scheme.onSurface) },
+      summary = { CouiText(text = "允许助手查看屏幕并替您点击操作", kind = CouiTextKind.ItemSummary, color = scheme.onSurfaceVariant) },
+      trailing = {
+        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+          CouiText(
+            text = if (state.a11yOk) "已开启" else "去开启",
+            kind = CouiTextKind.ItemValue,
+            color = if (state.a11yOk) agentOkText(dark) else agentErrText(dark)
+          )
+          Spacer(Modifier.height(0.dp).padding(start = 4.dp))
+          CouiChevron()
+        }
+      },
       onClick = cb::onOpenA11y
     )
-    CouiDivider()
+    CouiDivider(startIndent = 56.dp)
     CouiItem(
+      icon = { AgentGlyphIcon(AgentGlyph.AuthLock, dark) },
       title = { CouiText(text = "允许后台自启动", kind = CouiTextKind.ItemTitle, color = scheme.onSurface) },
-      summary = { CouiText(text = "防止系统清理导致无障碍掉线", kind = CouiTextKind.ItemSummary, color = scheme.onSurfaceVariant) },
-      trailing = { CouiChevron() },
+      summary = { CouiText(text = "防止锁屏或清理后台后助手自动断开", kind = CouiTextKind.ItemSummary, color = scheme.onSurfaceVariant) },
+      trailing = {
+        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+          CouiText(text = "去设置", kind = CouiTextKind.ItemValue, color = scheme.onSurfaceVariant)
+          Spacer(Modifier.height(0.dp).padding(start = 4.dp))
+          CouiChevron()
+        }
+      },
       onClick = cb::onOpenAutoStart
     )
-    CouiDivider()
+    CouiDivider(startIndent = 56.dp)
     CouiItem(
-      title = { CouiText(text = "电池优化白名单", kind = CouiTextKind.ItemTitle, color = scheme.onSurface) },
-      summary = { CouiText(text = "保持长任务与语音响应稳定", kind = CouiTextKind.ItemSummary, color = scheme.onSurfaceVariant) },
-      trailing = { CouiChevron() },
+      icon = { AgentGlyphIcon(AgentGlyph.DisplaySun, dark) },
+      title = { CouiText(text = "电池不限制后台", kind = CouiTextKind.ItemTitle, color = scheme.onSurface) },
+      summary = { CouiText(text = "保持长任务与语音响应不断线", kind = CouiTextKind.ItemSummary, color = scheme.onSurfaceVariant) },
+      trailing = {
+        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+          CouiText(
+            text = if (state.batteryOk) "已开启" else "建议开启",
+            kind = CouiTextKind.ItemValue,
+            color = if (state.batteryOk) agentOkText(dark) else agentWarnText(dark)
+          )
+          Spacer(Modifier.height(0.dp).padding(start = 4.dp))
+          CouiChevron()
+        }
+      },
       onClick = cb::onOpenBatteryIgnore
     )
   }
 
-  // 4. 高级设置（折叠/展开）
+  // 4. 高级设置（默认折叠，不给长辈增加干扰）
   CouiGroup(title = "更多设置") {
     CouiItem(
       icon = { AgentGlyphIcon(AgentGlyph.AdvancedCards, dark) },
@@ -250,7 +275,7 @@ internal fun AgentSettingsBody(
       },
       summary = {
         CouiText(
-          text = "模型接口、语音转写、用量统计、异形屏与同步",
+          text = "自备模型接口、语音引擎、屏幕校准与云端同步",
           kind = CouiTextKind.ItemSummary,
           color = scheme.onSurfaceVariant
         )
@@ -574,6 +599,36 @@ internal fun AgentSettingsDialogs(
           state.confirmLogout = false
           cb.onLogoutConfirmed()
         }
+      )
+    )
+  }
+
+  val chooserMsg = state.credentialChooserMessage
+  if (chooserMsg != null) {
+    AgentCouiDialog(
+      onDismissRequest = { state.credentialChooserMessage = null },
+      title = "选择使用方式",
+      message = chooserMsg,
+      dark = dark,
+      confirmAction = CouiDialogAction(
+        text = "使用账号额度",
+        style = CouiButtonStyle.Primary,
+        onClick = {
+          state.credentialChooserMessage = null
+          cb.onSelectCredentialChannel(false)
+        }
+      ),
+      neutralAction = CouiDialogAction(
+        text = "使用自己的配置",
+        style = CouiButtonStyle.Secondary,
+        onClick = {
+          state.credentialChooserMessage = null
+          cb.onSelectCredentialChannel(true)
+        }
+      ),
+      dismissAction = CouiDialogAction(
+        text = "暂不切换",
+        onClick = { state.credentialChooserMessage = null }
       )
     )
   }
