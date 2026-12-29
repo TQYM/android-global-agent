@@ -2947,3 +2947,12 @@ adb shell "rm /sdcard/Android/data/com.dsh.agentlite/files/project_progress.txt"
 - 05:29 `make check` 全部免设备检查通过（退出码 0；COUI SpecsTest 18/0、适老化前端门禁全过、widget 守卫等全过、account_sync 66 场景/1125 断言、action schema 等均通过；未做真机验收）（源:测试:make check）
 - 06:02 提交本轮改动（源:命令:git commit）
 - 06:02 终态: done（COUI 17 引擎/动效/8 色主题已统一到手机全部页面与浮层，保留新版信息架构与全部入口；手表零改动；APK 构建与 make check 全绿；仅本地提交未推送，未做实体机/模拟器目视验收）
+
+### 2026-12-29 19:41 +08 · 项目:agent-lite +repo · 会话:0a18605f · 审查合并最新 COUI 17 贡献
+- 19:56 核对开放 PR 为空，锁定最新贡献分支 huihiya/feat/agent-lite-coui-17-ui@8d26472（源:命令:gh pr list + git fetch）
+- 19:56 以 main 为第一父提交合并三笔 COUI 17 提交；保留 main 新引擎及冲突处引擎/门禁修复（源:步骤1）
+- 19:56 删三项无引用旧适老 drawable 修复资源链接；补足 mirror、guard 占位 id 与 sync 的 build/.kotlin 排除（源:测试）
+- 19:56 make check 全绿；:app:assembleDebug 产出 28M APK；:app:testDebugUnitTest NO-SOURCE（源:测试）
+- 19:56 提交合并 01c6f57，main 已本地快进；另一会话对 PROJECT_OVERVIEW 的改动与 exports 未动（源:命令:git merge --ff-only）
+- 19:57 旧 build-mac.sh 与 README 仍不支持 Gradle/Kotlin，记为后续迁移遗留；未 push（源:步骤5）
+- 19:57 终态: done（源:步骤6）
