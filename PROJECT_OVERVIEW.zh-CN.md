@@ -2933,8 +2933,37 @@ adb shell "rm /sdcard/Android/data/com.dsh.agentlite/files/project_progress.txt"
 - 16:58 提交 92c8190「feat(agent-lite): 落地 intent/策略闸门/任务取消与适老化科幻仪表界面」（121 文件，含镜像）（源:命令:git commit）
 - 16:59 终态: done（本地累积工作已提交 92c8190，未推送；COUI 分支未合并，待作者基于新 main 重做）
 
+### 2026-12-25 17:02 +08 · 项目:repo · 会话:01a2ac66 · 科创查新
+- 17:02 核对模板和日志尾，采用本地提交版本（源:命令:读取模板与日志尾）
+- 17:04 检索 Google Patents、arXiv 和 Google 无障碍帮助，选取五项对照资料（源:web:patents.google.com；web:arxiv.org；web:support.google.com）
+- 17:05 完成三项查新对照及五项题录，逐页检查五页版式（源:文件:/Users/tqym_16/Downloads/查新报告-AgentLite.pdf）
+- 17:05 终态: done（另存 Word、PDF，作者和签章留空）（源:命令:cmp）
+
+### 2026-12-25 17:07 +08 · 项目:repo · 会话:01a2ac66 · 人工智能工具使用说明
+- 17:07 核对表格、声明及前两份报告记录（源:文件:/Users/tqym_16/Downloads/人工智能使用说明.docx）
+- 17:07 核对网关历史模型及文档起草范围，人工核验保留待办（源:命令:核对网关模型历史与文档范围）
+- 17:08 填入五项工具用途与拟核验方法，检查两页预览（源:文件:/Users/tqym_16/Downloads/人工智能使用说明.docx）
+- 17:08 终态: done（另存 Word 和 PDF，身份与签署信息待补）（源:命令:cmp）
+
+### 2026-12-25 17:10 +08 · 项目:repo · 会话:01a2ac66 · AI 使用明细复核
+- 17:10 复读项目历史，发现语音模型与申报书润色遗漏（源:文件:PROJECT_OVERVIEW.zh-CN.md）
+- 17:10 终态: blocked（发现语音模型与申报书润色遗漏，交后续会话补齐）（源:步骤1）
+
+### 2026-12-25 17:47 +08 · 项目:repo · 会话:lead · 人工智能工具使用说明（补齐）
+- 17:11 接续 01a2ac66 的待办，核对原模板与研究报告、申报书、查新报告（源:命令:核对原模板与研究报告、申报书、查新报告）
+- 17:27 查证 DSH 会话模型历史与项目运行文档，补齐 DeepSeek 系列、GLM、Kimi、Gemini、MiniMax、混元、Qwen、GLM-ASR、Whisper；确认豆包仅为参考对象、Qwen 仅作产品运行时（源:命令:检索；文件:docs）
+- 17:44 填申报作品、申报者、学校、教师、单位，勾选「使用了生成式人工智能工具」，删示例行并录入 12 条实际使用明细（源:文件:/tmp/fill_ai_usage.py）
+- 17:46 版式收口：加宽序号列、满版心、表头跨页重复且行内不断页；两页坐标校验通过，声明、签名行、日期齐全（源:命令:python-docx/PyMuPDF）
+- 17:47 终态: done（另存 /Users/tqym_16/Downloads/人工智能使用说明-AgentLite.docx 与 .pdf；原模板未改动；申报者/监护人/指导教师签名及日期留空，需本人手签）
+
+### 2026-12-25 17:54 +08 · 项目:repo · 会话:lead · 人工智能使用说明 PDF 字体修复
+- 17:49 用户反馈 PDF 渲染坏；渲染图 OCR 显示中文为方块，检查发现旧 PDF 的正文落在 LinuxLibertineG/FrankRuhlHofshi-Bold 等拉丁字体上（源:命令:pdftoppm+Vision OCR）
+- 17:51 改用 Microsoft Word 另存 PDF（file name 须传 POSIX file 对象）；中文字体 SimSun/KaiTi/MicrosoftYaHei 正常，三页 OCR 全可读（源:命令:osascript）
+- 17:53 覆盖 人工智能使用说明-AgentLite.pdf（244K），旧坏版备份 /tmp/aiuse_broken_libreoffice.pdf；Word 真实字体下自然排为 3 页（前版 2 页是缺字造成的假象），DOCX 未改（源:命令:cp；PyMuPDF）
+- 17:54 终态: done（PDF 已用 Word 重导并覆盖，中文显示正常；DOCX 保持 17:46 版）
+
 ### 2026-12-25 17:56 +08 · 项目:repo +agent-lite +agentlite-server +ios · 会话:eb65c2ae · COUI 17 视觉与动效统一（保留新版信息架构）
-- 17:56 承接上轮兼容性结论，按用户新指示「保留当前新版 UI 的信息架构和功能入口，视觉与动效统一采用 COUI 17」启动全量视觉移植，而非合并分支（源:用户指令）
+- 17:56 承接上轮兼容性结论，按用户新指示「保留当前新版 UI 的信息架构和功能入口，视觉与动效统一采用 COUI 17」启动全量视觉移植，而非合并分支（源:用户请求）
 - 17:57 从 `huihiya/android-global-agent` 的 `feat/agent-lite-coui-17-ui@8383a3d` 取参考树；整体移植 `com.dsh.agentlite.coui` 引擎（CouiSpecs/CouiThemeEngine/CouiSquircleDrawable/CouiPressFeedback/CouiSwitchStyler/CouiIndicatorDrawable）、res/anim 动效资源与 tests/CouiSpecsTest.java，并接入 Makefile jvm（源:命令:cp；Makefile）
 - 18:03 新增 Prefs.couiThemeMode()/couiPaletteId() 持久化键 `coui_theme_mode`（light/dark/system）与 `coui_palette_id`（8 套 COUI 调色板），默认跟随系统+默认蓝（源:文件:Prefs.java）
 - 18:07 重写 values/elder.xml 令牌与 styles.xml：24dp 无边框卡片、G2 超椭圆形状、浅色/OLED 纯黑深色、8 色主题、胶囊按钮/软填充输入/中性胶囊；重做 bg_elder_card/bg_elder_card_inner/btn_elder_tile/btn_elder_voice 四个 drawable，新增 bg_card_24、bg_elder_card_flat、bg_elder_input 等（源:文件:资源）
@@ -2942,11 +2971,151 @@ adb shell "rm /sdcard/Android/data/com.dsh.agentlite/files/project_progress.txt"
 - 18:22 其余手机入口同步接入：Login/Assist/Purchase 布局与 Java、ElderUi 运行时全树扫描（带触摸的白名单材质）、OrbitView 主题色轨道、OverlayController 手机弹层/授权/追问/状态卡/悬浮球/提问助手、ScreenGlowView 光晕、KeepAliveService 通知强调色；手表路径与布局不动（源:文件:Java）
 - 18:50 第一次构建通过，但旧守卫失败：widget 守卫因 tvBrand/tvStatusLabel 直接 findViewById 而 watch 布局缺 id；Elder 守卫不识别重写后的 Dialog 样式缺 `android:colorBackground`。改为 MainActivity 用可选 `find()` 取新 id，Dialog 补 `@color/elder_bg`，并重写 tests/elder_ui_guard.py 为 COUI 运行时材质/令牌（E-1~E-8）门禁（源:测试:ui_widget_guard/elder_ui_guard）
 - 18:56 `make ui` 全绿、`build-mac.sh` 产出 APK；`make check` 暴露 agent-unified/client 镜像未同步，执行 `sync-sources.sh` 后全量 `make check` exit 0（源:测试）
-- 02:59 复核主题引擎、调色板 WCAG 对比度、系统暗色跟随、minSdk 30/target 34 API 兼容与手表零改动（源:文件/静态复核）
+- 02:59 复核主题引擎、调色板 WCAG 对比度、系统暗色跟随、minSdk 30/target 34 API 兼容与手表零改动（源:命令:静态复核）
 - 05:14 浮层语义色收口：手机 cardHead 圆标按 COUI ok/warn/danger 文本色取值，并按对比度自动选白字/深字（手表保留旧色旧字）；重编 APK `DONE agent-lite/build/agent-lite.apk 19663193 bytes`，`sync-sources.sh` 同步 203/23 文件且 --check 一致（源:命令:build-mac.sh；sync-sources.sh）
 - 05:29 `make check` 全部免设备检查通过（退出码 0；COUI SpecsTest 18/0、适老化前端门禁全过、widget 守卫等全过、account_sync 66 场景/1125 断言、action schema 等均通过；未做真机验收）（源:测试:make check）
 - 06:02 提交本轮改动（源:命令:git commit）
 - 06:02 终态: done（COUI 17 引擎/动效/8 色主题已统一到手机全部页面与浮层，保留新版信息架构与全部入口；手表零改动；APK 构建与 make check 全绿；仅本地提交未推送，未做实体机/模拟器目视验收）
+
+### 2026-12-26 14:43 +08 · 项目:repo · 会话:lead · 项目日志汇编全量 PDF（106 块快照）
+
+- 14:25 接续隔夜任务，主日志已从 105 块 / 901 条刷新为 106 块 / 914 条（含 COUI 17 的 #106）；按新快照更新统计、目录和页眉（源:文件:PROJECT_OVERVIEW.zh-CN.md）
+- 14:36 重算 DSH 190 文件索引（7,117 轮 / 661,183 事件），刷新 46 个其他日志索引；.check-tmp 增至 11 份 / 355,252 B，make-check.log 已为全量通过（源:文件:exports）
+- 14:38 生成 68 页 PDF：123 个锚点、125 条书签，106 个标题和 914 条日志均入册（源:命令:/tmp/build_report.py）
+- 14:43 修掉条目编号条与标题被分页拆开的孤头，并修正执行摘要日期字面量；重建后 68 页（源:文件:/tmp/build_report.py）
+- 14:44 终态: done（导出 Android-Agent_项目日志汇编_2026-12-26.pdf；抓取 14:27:28 的 106 块快照，全文、统计、DSH 与本项目其他日志索引齐全）（源:文件:exports/Android-Agent_项目日志汇编_2026-12-26.pdf）
+
+### 2026-12-27 14:07 +08 · 项目:repo · 会话:01a2b61b · 核实并交接 iDroid 移植
+- 14:07 核对项目清单、工作日志尾 40 行及目标目录，认领独立研究子目录（源:文件:docs/PROJECTS.zh-CN.md）
+- 14:08 克隆并核对上游 574938ad，建立 work/13t-linux-host 分支，确认 Docker 已有完整启动入口（源:文件:docker/entrypoint.sh）
+- 14:11 修订 TASK-DSH.md 并派发 DSH 任务 10，macOS 面板基线 43 项通过（源:命令:AgentLink dispatch、unittest）
+- 14:12 启用独立 Lima 虚拟机并核对干净基线，实测 Ubuntu 26.04 aarch64、4 KiB 页、ext4（源:命令:limactl shell）
+- 14:13 核验 DSH 审计已落盘，Linux 构建静态 ikernel 和 fwprep，备齐默认 94 项 guest 程序（源:命令:file、readelf、脚本清单）
+- 14:17 复测宿主失败项，测试 shell 的文件上限从 1024 调至 32768 后 test-host 全过，fwprep 三包通过（源:测试）
+- 14:17 核验 OnePlusOSS 13T 清单、三个仓库 SHA 及 24821/24875 两套设备树候选（源:命令:git ls-remote、curl）
+- 14:23 核对通用 QEMU 自检串口与 cpio 校验，PID 1 降权至 UID 1000 执行 ikernel 后因空根缺缓存退出（源:文件:ram-smoke/serial.log）
+- 14:25 实跑 DSH 原生构建脚本通过，额外宿主测试编译缺 Vulkan 头文件，追加安装后复测（源:文件:evidence/linux/29-dsh-build.log）
+- 14:28 确认 DSH #10 超时，拆分 #12 做板级准备；fwprep 生成 22G 根且 foundation 通过（源:文件:evidence/linux/24-guest.log）
+- 19:42 arm64 Linux 原生启动 SpringBoard 并左滑翻页、右滑返回，已保存三帧和 48 MiB 启动日志（源:文件:evidence/linux/34-baseline-interaction.log）
+- 19:45 交付脚本启动并实测 SpringBoard 双向滑动；首次停止残留已按专属路径清理，继续回归（源:文件:evidence/linux/38-poc-proof.log）
+- 19:47 编译 24821、24875 两份无盘自检包，重复构建 SHA256 相同，QEMU 错板均拒绝；未接触手机（源:文件:evidence/linux/44-board-negative.log）
+- 19:50 清洁测试产物复测 M1 通过，修正停止竞态后重启、双向滑动、端口释放及无残留均通过（源:文件:evidence/linux/47-repeat-cycle.log）
+- 19:53 冷启动脚本回环可达，已修复 DSH 的 DT 表大小端和原始 overlay 识别，51 项离线检查通过（源:文件:evidence/linux/board-final.log）
+- 19:55 已从干净检出应用补丁并核对 19 文件、三轮面板证据、双候选包和启动快捷脚本，专用 VM 已关机（源:文件:artifacts/review/DELIVERY.sha256）
+- 19:55 终态: done（参考词修订与 DSH 交接已完成，Linux 桌面和触摸实测通过，13T 仅离线候选包，未上机）（源:文件:research/idroid-linux-host-13t/RESULT.md）
+
+### 2026-12-27 19:57 +08 · 项目:repo · 会话:01a2b61b · 核实并交接 iDroid 移植
+- 19:57 复核 13T 只读 ADB 报告 Android 17、项目 24821、引导锁定，已停止手机操作（源:文件:evidence/device-20261227-1956/adb-readonly.log）
+- 19:57 终态: blocked（按约定遇锁停止；苹果 27.3.1 尚未适配验证，现有 Linux VM 为 27.2.1）（源:文件:evidence/device-20261227-1956/RESULT.md）
+
+### 2026-12-27 19:58 +08 · 项目:repo · 会话:01a2b61b · 核实并交接 iDroid 移植
+- 19:58 保留 iOS 27.2.1，真机只读复测 PKX110 项目 24821 仍锁定（源:文件:evidence/device-20261227-195836-recheck/adb-readonly.log）
+- 19:58 终态: blocked（按用户约定遇锁停止，未执行 RAM 引导或修改手机）（源:命令:adb getprop）
+
+### 2026-12-27 20:00 +08 · 项目:repo · 会话:01a2b61b · 核实并交接 iDroid 移植
+- 20:00 更正引导状态为用户确认已解锁、引导器侧未核验，Android 属性可能受插件影响（源:用户请求）
+- 20:00 只读核对 PKX110 内核 6.6.150、4 KiB 页与候选源码 6.6.118，未重启或改插件（源:文件:evidence/device-20261227-1959-kernel/RESULT.md）
+- 20:00 终态: blocked（缺匹配核验与 RAM 引导镜像，未上机启动）（源:文件:evidence/device-20261227-1959-kernel/RESULT.md）
+
+### 2026-12-27 20:03 +08 · 项目:repo · 会话:01a2b61b · 核实并交接 iDroid 移植
+- 20:03 获准专用临时目录执行与清理；真机确认没有 devtmpfs，msm_drm 模块已加载，数据文件系统 f2fs（源:文件:evidence/phone-20261227-2001/board.log）
+- 20:03 13T 上两次执行 Linux ikernel 到缺 dyld，12 项探针通过，硬链接、DRM、devtmpfs 失败，临时目录已清理（源:文件:evidence/phone-20261227-2001/run-device.log）
+- 20:10 已按新增授权部署 iOS 27.2.1 临时根并安排清理；无盘包改为私有 tmpfs，已重编校验（源:文件:evidence/phone-20261227-2001/build-init.log）
+- 00:50 13T 真机 hello、Foundation 返回 0，launchd 请求 guest 重启并退出 82，临时目录已核实删除（源:文件:evidence/phone-20261227-2001/guest/cleanup.log）
+- 00:52 离线补充 guest 请求重启的有限重试脚本，bash -n 通过，39 项证据摘要复核通过（源:文件:evidence/phone-20261227-2001/SHA256SUMS）
+- 00:52 终态: blocked（真机已断开，未取得 SpringBoard 画面或触摸证据，重试脚本待上机）（源:文件:evidence/phone-20261227-2001/RESULT.md）
+
+### 2026-12-28 06:26 +08 · 项目:repo · 会话:01a2b61b · 离线排查 launchd panic
+- 06:26 核对真机 reboot(0xc00) 与本机 SDK，确认含 PANIC 和 QUICK 两个标志（源:文件:evidence/phone-20261227-2001/guest/boot.log）
+- 07:48 复现实验缺少 guest 稀疏盘时 fsck 退出 66 触发 panic，补回后 fsck 返回 0 并出现面板监听（源:文件:evidence/launchd-offline-20261228/B-withdisk.log）
+- 07:50 撤盘再次触发同一 panic；恢复 6 段数据后 fsck 返回 0 并监听面板，7 项宿主测试通过（源:文件:evidence/launchd-offline-20261228/D-restored.log）
+- 07:55 确认裁剪副本 SpringBoard 报 stateTimestamp 为空，补回完整 private/var 后仍失败，三帧相同（源:文件:evidence/launchd-offline-20261228/H-ui.log）
+- 08:00 恢复裁剪遗漏的 ICU、UIKit、语言及界面资源后，离线 SpringBoard 第 234、299、424 帧显示首页、第二页及返回（源:文件:evidence/launchd-offline-20261228/O-ui.log）
+- 08:03 重建隔离副本重复通过缺盘负例、补盘启动和双向翻页，宿主套件退出 0，v3 全量与增量树一致（源:文件:evidence/launchd-offline-20261228/RESULT.md）
+- 08:03 终态: done（离线排查完成，临时副本已清理，真机原因与修复仍待复核）（源:文件:evidence/launchd-offline-20261228/stopped.log）
+
+### 2026-12-28 18:02 +08 · 项目:repo · 会话:01a2b61b · 13T 离线启动链验证
+- 18:02 核对项目 24821 与历史内核 6.6.150，已有 13T 官方源码记录为 6.6.118（源:文件:evidence/device-20261227-1959-kernel/RESULT.md）
+- 18:06 验证 3 个 OnePlusOSS 固定提交与下载摘要，实编 8 份基础树和 2 个 overlay，发现标准合并不保留根板号（源:文件:evidence/bootchain-20261228/dt.log）
+- 18:14 OnePlusOSS 6.6.118-4k Image 构建成功，QEMU virt 验证空根 ikernel、seccomp 及板型拒绝路径（源:文件:evidence/bootchain-20261228/vmtest-common-qemu-common.log）
+- 18:16 完成设备树重复构建、内核内嵌配置核对、三个 v4 样本解包比对与 4 个反例（源:文件:evidence/bootchain-20261228/pack-deliver.log）
+- 18:19 展开厂商 storage 构建链接后 455 个 .ko 链接成功，覆盖 sun.bzl 首表 359 项并核对版本引用 21958 项（源:文件:evidence/bootchain-20261228/audit.log）
+- 18:20 实验 vendor 包收录 25 个模块，解包核对原始 DTB 和 cpio 后串接 init_boot 进入 QEMU PID 1，未加载厂商模块（源:文件:evidence/bootchain-20261228/vendor.log）
+- 18:25 补编 sun-sde 和 pagani 显示覆盖树，16 个合并结果核对 AA594 引用、时序、UART、触摸，Mac 回读校验 66 项（源:文件:evidence/bootchain-20261228/display-all.log）
+- 18:27 v4 补丁在固定基线重放后逐文件一致，v3 增量补丁重建同一树，53 项板级回归和 Linux 8 项宿主回归均通过（源:文件:evidence/bootchain-20261228/review.log）
+- 18:28 终态: done 13T 独立 Linux 离线构建两次各 22/22，内核仅证书和 Build ID 不同，66 项校验通过，VM 已停，真机 RAM 引导及显示输入未验（源:文件:evidence/bootchain-20261228/RESULT.md）
+
+### 2026-12-28 19:18 +08 · 项目:repo · 会话:01a2b61b · 13T 同版 OTA 离线拆包
+- 19:18 核对 24821 真机历史版本 PKX110_17.0.0.104(CN01)，只做本地固件审计（源:文件:evidence/phone-20261227-2001/board.log）
+- 19:21 从厂商 CDN 获取 8825800765 字节同版 OTA 的元数据，清单含目标四分区与两个 DLKM，保留服务器摘要（源:文件:evidence/stock-24821-20261228/origin.log）
+- 19:26 按六个 OTA 分区摘要通过早期镜像校验，原厂内核 6.6.118 已在 virt 启动探针。AOSP libufdt 直接合并 32 个组合（源:文件:evidence/stock-24821-20261228/early.log）
+- 23:19 全包 MD5 与 CDN、历史记录一致，payload metadata、SHA256 和 ZIP CRC 均通过，离线提取 11 份镜像，其中 6 份与按范围提取的内容逐字节相同（源:文件:evidence/stock-24821-20261228/extract.log）
+- 23:23 原厂模块与 v4 自编内核的 module_layout CRC 不匹配。改用原厂内核、原厂 vendor ramdisk 和 legacy LZ4 探针，复测项目号三种状态均符合预期（源:文件:evidence/stock-24821-20261228/replay/joined-lz4.log）
+- 23:24 复核 AVB 关联签名与哈希树，已导出 91 个原件及拆包文件并校验。项目 24821 静态筛选保留 16 个候选，选择器测试 5/5（源:文件:evidence/stock-24821-20261228/selection.log）
+- 23:29 终态: done PKX110 F.16 已拆包，12 份分区哈希一致，32 组设备树离线合并，44+3 项 QEMU 通过，v5 补丁重放一致。实际选树、驱动与 RAM 引导待真机确认，全程未操作手机。（源:文件:evidence/stock-24821-20261228/RESULT.md）
+
+### 2026-12-28 23:33 +08 · 项目:repo · 会话:01a2b61b · 13T 离线启动链验证
+- 23:33 核对 F.16 上轮结果与 v5 工作区，继续原厂配套驱动和独立 initramfs 离线验证（源:用户请求）
+- 23:35 核对 F.16 无 devtmpfs、S3910 匹配失败仍返回 0、ODM 普通版固件 SHA256，准备分层验证（源:文件:evidence/initrd-24821-v6/prepare.log）
+- 23:38 QEMU 初测原厂模块 118/120 装入，IPCLite 未绑定造成 Synx 和 DRM 失败，合成 uinput 回读通过（源:文件:~/bootchain-24821/v6/b/try.log）
+- 23:41 实证原厂 ramdisk 后置覆盖 /init，rdinit=/linux-init 仍接管 PID 1。提取同包 modem 内 soccp.mbn（源:文件:evidence/initrd-24821-v6/soccp.log）
+- 23:42 原厂内核启动用例 9/9，16 份 DT 的 IPCLite、IPCC、SOCCP、AA594 及触摸供电引用均解析成功（源:文件:~/bootchain-24821/v6/dt.log）
+- 23:44 两轮 SHA256 清单一致，18 项 QEMU、6 个反例和 13 项宿主回归通过，3 个旧探针逐字节不变（源:文件:evidence/initrd-24821-v6/negative.log）
+- 23:46 终态: done 原厂 6.6.118 配套独立 initramfs 已输出，16 份属性夹具回读及 v6 全量补丁重放一致。IPCLite 未绑定，物理屏触与引导器均未验，无手机操作，VM 已停（源:文件:evidence/initrd-24821-v6/RESULT.md）
+
+### 2026-12-28 23:47 +08 · 项目:repo · 会话:01a2b61b · 13T 离线启动链验证
+- 23:47 恢复 v6 工作区记录，继续独立启动链完整 iOS 与 launchd 离线排查（源:用户请求）
+- 23:49 确认 iOS 24B156 完整 root 占 23 GiB，Lima 可用约 9 GiB，决定只读映射加临时写层（源:文件:evidence/launchd-offline-20261228/RESULT.md）
+- 23:54 F.16 缺盘复现 fsck 66，有盘出现 tzinit unlink EPERM。临时 OverlayFS 显式设置 override_creds=on 后 tzinit 0，已 exec SpringBoard（源:文件:~/bootchain-24821/v7/e-full/serial.log）
+- 04:09 取回 F.16 完整系统串口和 PNG，目视确认 SpringBoard 首页；复跑同一启动包独立写层验收滑动（源:文件:evidence/guest-24821-v7/e-full/frame-40.png）
+- 04:11 单变量移除 OverlayFS override_creds 复现 UID 1000 EPERM、tzinit exit 9 与 reboot(0xc00)，两份启动包重建哈希一致（源:文件:evidence/guest-24821-v7/mount-control.log）
+- 04:13 重建与 v7 全量及增量补丁重放通过。16 项单测通过，旧 3 个 ram-smoke 与 v6 PID 1 字节不变（源:文件:evidence/guest-24821-v7/review.log）
+- 04:14 保存首轮 40 帧采集摘要、启动与首页截图、原始串口、复现命令和临时报告，复测中（源:文件:evidence/guest-24821-v7/RESULT.md）
+- 04:23 F 轮首次左滑超时，原会话重试左滑进入第二页、右滑返回首页，实测帧 657→670→672→729 的 RGBA 均匹配面板日志。验收后停止 QEMU（源:文件:evidence/guest-24821-v7/audit-ui.log）
+- 04:24 终态: done repo / iDroid v7 已归档两轮 QEMU 独立 Linux 冷启动、launchd 失败对照、触摸翻页往返及 127 项校验记录，补丁重放 64 文件一致，Lima 已停。未连接真机，未验证物理显示或触控（源:文件:evidence/guest-24821-v7/RESULT.md）
+
+### 2026-12-29 06:31 +08 · 项目:repo · 会话:01a2b61b · iDroid 屏触与服务离线验证
+- 06:32 确认 v7 两轮 chronod 均有 fb294002 与 1843d6ea0，开启两服务的隔离诊断启动（源:文件:evidence/v8/diag.sh）
+- 06:34 定位显示查询超时及 bluetoothd reason=130，保留错误摘录与完整诊断日志摘要（源:文件:evidence/v8/diag-events.log）
+- 06:37 新增单次滑动判定与静态 DRM/evdev 桥接源码，3 项首页判定和 5 项屏触回放测试通过（源:测试）
+- 06:40 修正补充 ramdisk 可执行权限，原厂内核 uinput→evdev→UID 1000 桥接实测收到 IDTC 两包 40 字节（源:测试）
+- 06:43 实测两种 AA594 参数传至原厂触摸模块，冲突输入在模块装入前拒绝，16 份 DT 增强回读通过（源:测试）
+- 06:45 完成屏触包双构建与四个独立 QEMU 用例，三张历史帧各核验 65424 个采样点。Mac 182 项跳过 24，Linux 专项 25 项通过（源:测试）
+- 06:46 重放 v8 全量及 v7 增量补丁，干净基线重建屏触包字节一致，Linux 25 项复验通过（源:文件:evidence/v8/patch-build.log）
+- 06:56 计时对照到达首页，chronod 仅一次 exec 且未见退出，蓝牙 37 次退出，首次滑动 240 秒超时（源:测试）
+- 06:58 在原厂内核验证 ext4 var 挂载与 dirs_cleaner 退出 0。补丁重建运行包逐字节匹配，原 v7 默认包不变，Linux 27 项通过（源:文件:evidence/v8/clean-test.log）
+- 09:11 复核一小时串口，chronod 无退出，蓝牙后期退出一次；首滑到第二页 5 行图标文字匹配，修正整页像素判定误报（源:文件:evidence/v8/label-check.log）
+- 09:36 复测桌面搜索输入 test、Home 返回和左右翻页，设置与时钟均被 runningboardd 终止（源:测试）
+- 09:37 完成第二次双向翻页。v82 全量及增量补丁验证通过，重建三个变体与实测包相同，Linux 专项 27 项通过（源:文件:evidence/v8/test82.log）
+- 09:42 加入 5 个触点和丢帧取消，双指回读 12/12，4 条 IDTC 共 80 字节。v84 补丁重建恢复旧包字节一致，Linux 28 项通过（源:文件:evidence/v8/test84.log）
+- 09:44 已归档 21 个交互动作、161 张面板图像校验、251 条文件校验与报告，清理两份临时写层并关闭 Lima（源:文件:evidence/v8/verify-all84.log）
+- 09:44 终态: blocked 离线验收已归档，实体屏触需要真机。模拟环境仍有蓝牙重启、应用退出、首次滑动不稳定（源:文件:evidence/v8/RESULT.md）
+
+### 2026-12-29 10:08 +08 · 项目:repo · 会话:01a2b61b · iDroid 采样与普通交互复验
+- 10:08 复核 v8.4 归档与启动参数，限定原有隔离 QEMU、透明中继与正常操作（源:用户请求）
+- 10:10 重算 v8.4 交互区间 1319 帧接收与 1312 张样本，1.3853 与 1.3779 Hz。新轮已独立计时收帧、截图和输入（源:文件:evidence/v9/baseline.log）
+- 10:12 复现截图阻塞首个触摸包，独立输入后回归通过，六轮本地请求到首包中位数 274.655 降到 4.712 ms（源:文件:evidence/v9/bench.log）
+- 10:14 在基线重放 v9，增量仅含实验面板、测试和文档。Linux 29 项通过，Mac 186 项含 26 跳过（源:文件:evidence/v9/review.log）
+- 10:24 首次左滑及重试未在各自观察窗确认翻页，Clock 进程被 runningboardd 终止，停止该应用测试（源:文件:evidence/v9/lifecycle.log）
+- 14:11 续: 上次未收尾。重新核验 591 份归档，1928 条完整接收记录与 576 张留存图像通过时间和标签复算，确认两轮桌面往返（源:文件:evidence/v9/metrics-recheck.log）
+- 14:14 完成第二轮翻页时间复算，左滑 4.633 秒、右滑 6.575 秒，离线图表与全部校验通过（源:文件:evidence/v9/verification.log）
+- 14:14 终态: done v9 离线验证已归档并关闭 Lima，首滑和应用正常启动仍失败，物理触摸及显示时延待真机验证（源:文件:evidence/v9/RESULT.md）
+
+### 2026-12-29 19:02 +08 · 项目:repo · 会话:01a2b61b · iDroid Linux GPU 与日常文件功能
+- 19:04 核对固定基线 README、KNOWN-ISSUES 与 G1–G12 合约，确认原有 IPA、加密内容与 Linux 显示边界（源:文件:iDroid/docs/contracts/gpu.md）
+- 19:08 repo iDroid v10 在隔离 arm64 Linux 上核实 llvmpipe、Wayland 和上游 Metal 绘制回读，未操作真机。（源:用户请求）
+- 19:13 repo iDroid v10 已在 arm64 Linux 实测 guest Metal → gpu-host → llvmpipe，33 帧交替色回读通过，G5 无 presenter 按约返回 Unsupported。（源:文件:evidence/v10/g1.log）
+- 19:15 repo iDroid v10 通过 SDL3/Wayland 回放、guest 回环下载、截断拒绝、同名保护和独立进程重读，留存原始日志。（源:文件:evidence/v10/files1.log）
+- 19:21 repo iDroid v10 完成 XDG/GIO 安装启动、两轮 Wayland 回放与回归；自有 UIKit 包只读预检通过，签名和运行时缺失，未安装。（源:文件:evidence/v10/run2/run.log）
+- 19:23 终态: done repo iDroid v10 离线验收 PARTIAL，已在干净树复验全量及增量补丁并校验 140 份记录，VM 已停。真实 GPU、完整 GPU 桌面及合法 iOS 应用安装仍未验收。（源:文件:evidence/v10/RESULT.md）
+
+### 2026-12-29 19:27 +08 · 项目:repo · 会话:01a2b61b · iDroid v11 完整图形桌面验证
+- 19:29 核对原机剩余 1.6 GiB，创建独立的 64 GiB 写时复制测试机，确认 ext4 实际余量 7.4 GiB（源:文件:evidence/v11/after-space.log）
+- 19:35 实测 8 GiB 副本中 SpringBoard 实时出帧、“文件”与“时钟”交互和 Home 返回，采集 332 帧及 88 条内存回收记录（源:文件:evidence/v11/a/guest.log）
+- 19:40 repo · 完成 10 GiB 副本的桌面、文件、时钟和 Wayland 回读，正在复核收帧与窗口提交（源:文件:evidence/v11/b/wayland.log）
+- 19:42 完成十吉字节副本三轮往返翻页和秒表窗口 120 次提交，区分主动回收和闲置退出，新增独立 GPU 启动入口（源:文件:evidence/v11/b/bench.csv）
+- 19:47 完成 Linux 面板像素读取对照，加入窗口重绘去重、端口启动重试和跨次图形缓存，第四轮加载 297 条记录（源:文件:evidence/v11/compare.csv）
+- 19:47 终态: blocked（记录止于第四轮加载，完整验收未收尾）（源:步骤5）
 
 ### 2026-12-29 19:41 +08 · 项目:agent-lite +repo · 会话:0a18605f · 审查合并最新 COUI 17 贡献
 - 19:56 核对开放 PR 为空，锁定最新贡献分支 huihiya/feat/agent-lite-coui-17-ui@8d26472（源:命令:gh pr list + git fetch）
@@ -2960,3 +3129,8 @@ adb shell "rm /sdcard/Android/data/com.dsh.agentlite/files/project_progress.txt"
 ### 2026-12-29 20:00 +08 · 项目:agent-lite +repo · 会话:0a18605f · 推送 main
 - 20:01 推送 main：origin 由 e4336e6 更新至 ac244d6，push 前契约与镜像门禁通过（源:命令:git push origin main）
 - 20:01 终态: done（源:步骤1）
+
+### 2026-12-29 20:11 +08 · 项目:repo · 会话:0a18605f · 修复工作日志终态与来源标签
+- 20:11 补齐 17:10 与 19:27 两块的终态，给 4 条非枚举终态补 done，把 19:57 长块拆为 4 块使每段以 blocked 收尾（源:文件:PROJECT_OVERVIEW.zh-CN.md）
+- 20:11 将 12 处非法来源标签改为 命令、文件、web、用户请求 等白名单形式，复查块终态与 diff 空白（源:步骤1）
+- 20:11 终态: done（源:步骤2）
