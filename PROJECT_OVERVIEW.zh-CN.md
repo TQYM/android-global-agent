@@ -2956,3 +2956,7 @@ adb shell "rm /sdcard/Android/data/com.dsh.agentlite/files/project_progress.txt"
 - 19:56 提交合并 01c6f57，main 已本地快进；另一会话对 PROJECT_OVERVIEW 的改动与 exports 未动（源:命令:git merge --ff-only）
 - 19:57 旧 build-mac.sh 与 README 仍不支持 Gradle/Kotlin，记为后续迁移遗留；未 push（源:步骤5）
 - 19:57 终态: done（源:步骤6）
+
+### 2026-12-29 20:00 +08 · 项目:agent-lite +repo · 会话:0a18605f · 推送 main
+- 20:01 推送 main：origin 由 e4336e6 更新至 ac244d6，push 前契约与镜像门禁通过（源:命令:git push origin main）
+- 20:01 终态: done（源:步骤1）
