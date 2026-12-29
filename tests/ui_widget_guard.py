@@ -142,7 +142,10 @@ def main():
     # 手表版首页与登录页精简了手机专属控件，Java 端有判空或占位处理。
     optional = {("activity_login_watch", "cbShowKey")} | {
         ("activity_main_watch", name) for name in
-        ("flScreen", "ivScreen", "svLog", "tvAccount", "tvLastMsg", "tvLog", "tvMicHint", "vTap", "orbit")
+        ("flScreen", "ivScreen", "svLog", "tvAccount", "tvLastMsg", "tvLog", "tvMicHint", "vTap", "orbit",
+         # 手机首页已由 Jetpack Compose 挂载，不再 inflate activity_main；
+         # 下列旧 XML 控件只在遗留适配代码里容错占位，手表布局本就没有。
+         "couiBottomDockContainer", "couiMainShell", "tvSectionManage", "vStatusDot")
     }
     missing = bindings.keys() - widgets.keys() - optional
     if missing:

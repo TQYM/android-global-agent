@@ -1,17 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- ColorOS 17 分组列表行（透明融入卡片，按下柔和浅灰蒙层，无水波纹） -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:state_pressed="true">
         <shape android:shape="rectangle">
             <solid android:color="@color/elder_primary_soft"/>
-            <corners android:radius="@dimen/elder_radius_card"/>
-            <stroke android:width="@dimen/elder_stroke_bold" android:color="@color/elder_primary"/>
+            <corners android:radius="16dp"/>
         </shape>
     </item>
     <item>
         <shape android:shape="rectangle">
-            <solid android:color="@color/elder_card"/>
-            <corners android:radius="@dimen/elder_radius_card"/>
-            
+            <solid android:color="@android:color/transparent"/>
+            <corners android:radius="16dp"/>
         </shape>
     </item>
 </selector>

@@ -46,7 +46,15 @@ public final class CouiIndicatorDrawable extends Drawable {
         CHEVRON_DOWN,
         CHEVRON_UP,
         BACK_ARROW,
-        PALETTE_DOTS
+        PALETTE_DOTS,
+        HALF_MOON,
+        NAV_HOME_FILLED,
+        NAV_HOME_OUTLINE,
+        NAV_MANAGE_FILLED,
+        NAV_MANAGE_OUTLINE,
+        NAV_SETTINGS_FILLED,
+        NAV_SETTINGS_OUTLINE,
+        FAB_MIC
     }
 
     private final Glyph glyph;
@@ -192,6 +200,14 @@ public final class CouiIndicatorDrawable extends Drawable {
             case CHEVRON_UP: drawChevron(c, u, 2); break;
             case BACK_ARROW: drawBackArrow(c, u); break;
             case PALETTE_DOTS: drawPaletteDots(c, w, h); break;
+            case HALF_MOON: drawHalfMoon(c, u); break;
+            case NAV_HOME_FILLED: drawNavGrid(c, u, true); break;
+            case NAV_HOME_OUTLINE: drawNavGrid(c, u, false); break;
+            case NAV_MANAGE_FILLED: drawNavStar(c, u, true); break;
+            case NAV_MANAGE_OUTLINE: drawNavStar(c, u, false); break;
+            case NAV_SETTINGS_FILLED: drawNavGear(c, u, true); break;
+            case NAV_SETTINGS_OUTLINE: drawNavGear(c, u, false); break;
+            case FAB_MIC: drawFabMic(c, u); break;
         }
         c.restoreToCount(save);
     }
@@ -463,35 +479,139 @@ public final class CouiIndicatorDrawable extends Drawable {
                 : (dark ? CouiSpecs.DARK_CHEVRON : CouiSpecs.LIGHT_CHEVRON);
         stroke.setShader(null);
         stroke.setColor(col);
-        stroke.setStrokeWidth(2.2f * u);
+        stroke.setStrokeWidth(1.75f * u);
         Path p = new Path();
         if (dir == 0) { // Right >
-            p.moveTo(9.2f * u, 6.4f * u);
-            p.lineTo(14.8f * u, 12.0f * u);
-            p.lineTo(9.2f * u, 17.6f * u);
+            p.moveTo(9.4f * u, 6.2f * u);
+            p.lineTo(15.2f * u, 12.0f * u);
+            p.lineTo(9.4f * u, 17.8f * u);
         } else if (dir == 1) { // Down v
-            p.moveTo(6.4f * u, 9.4f * u);
-            p.lineTo(12.0f * u, 15.0f * u);
-            p.lineTo(17.6f * u, 9.4f * u);
+            p.moveTo(6.2f * u, 9.4f * u);
+            p.lineTo(12.0f * u, 15.2f * u);
+            p.lineTo(17.8f * u, 9.4f * u);
         } else { // Up ^
-            p.moveTo(6.4f * u, 15.0f * u);
-            p.lineTo(12.0f * u, 9.4f * u);
-            p.lineTo(17.6f * u, 15.0f * u);
+            p.moveTo(6.2f * u, 14.6f * u);
+            p.lineTo(12.0f * u, 8.8f * u);
+            p.lineTo(17.8f * u, 14.6f * u);
         }
         c.drawPath(p, stroke);
     }
 
+    /** Exact COUI-Demo TopAppBar horizontal-shaft back arrow (←), thin 1.9dp stroke. */
     private void drawBackArrow(Canvas c, float u) {
         int col = tintOverride != 0 ? tintOverride
                 : (dark ? CouiSpecs.DARK_TEXT_PRIMARY : CouiSpecs.LIGHT_TEXT_PRIMARY);
         stroke.setShader(null);
         stroke.setColor(col);
-        stroke.setStrokeWidth(2.4f * u);
-        Path p = new Path();
-        p.moveTo(14.4f * u, 6.2f * u);
-        p.lineTo(8.6f * u, 12.0f * u);
-        p.lineTo(14.4f * u, 17.8f * u);
-        c.drawPath(p, stroke);
+        stroke.setStrokeWidth(1.9f * u);
+        c.drawLine(5.8f * u, 12.0f * u, 18.8f * u, 12.0f * u, stroke);
+        Path head = new Path();
+        head.moveTo(11.6f * u, 6.2f * u);
+        head.lineTo(5.6f * u, 12.0f * u);
+        head.lineTo(11.6f * u, 17.8f * u);
+        c.drawPath(head, stroke);
+    }
+
+    /** COUI-Demo bottom-left theme switcher half-filled contrast circle. */
+    private void drawHalfMoon(Canvas c, float u) {
+        int col = tintOverride != 0 ? tintOverride : (dark ? 0xFFFFFFFF : 0xFF191919);
+        stroke.setShader(null);
+        stroke.setColor(col);
+        stroke.setStrokeWidth(1.8f * u);
+        RectF oval = new RectF(4.2f * u, 4.2f * u, 19.8f * u, 19.8f * u);
+        setSolid(col);
+        c.drawArc(oval, 90f, 180f, true, fill);
+        c.drawCircle(12f * u, 12f * u, 7.8f * u, stroke);
+    }
+
+    /** COUI-Demo NavigationBar 4-tile grid icon (filled when selected, outline when unselected). */
+    private void drawNavGrid(Canvas c, float u, boolean filled) {
+        int col = tintOverride != 0 ? tintOverride
+                : (dark ? (filled ? 0xFFFFFFFF : 0xB3FFFFFF) : (filled ? 0xFF141414 : 0x99000000));
+        float r = 2.1f * u;
+        RectF[] cells = new RectF[]{
+            new RectF(4.0f * u, 4.0f * u, 10.6f * u, 10.6f * u),
+            new RectF(13.4f * u, 4.0f * u, 20.0f * u, 10.6f * u),
+            new RectF(4.0f * u, 13.4f * u, 10.6f * u, 20.0f * u),
+            new RectF(13.4f * u, 13.4f * u, 20.0f * u, 20.0f * u),
+        };
+        if (filled) {
+            setSolid(col);
+            for (RectF f : cells) c.drawRoundRect(f, r, r, fill);
+        } else {
+            stroke.setShader(null);
+            stroke.setColor(col);
+            stroke.setStrokeWidth(1.65f * u);
+            for (RectF f : cells) c.drawRoundRect(f, r, r, stroke);
+        }
+    }
+
+    /** COUI-Demo NavigationBar star icon for Functions tab. */
+    private void drawNavStar(Canvas c, float u, boolean filled) {
+        int col = tintOverride != 0 ? tintOverride
+                : (dark ? (filled ? 0xFFFFFFFF : 0xB3FFFFFF) : (filled ? 0xFF141414 : 0x99000000));
+        Path star = new Path();
+        double cx = 12.0 * u, cy = 12.2 * u, ro = 8.4 * u, ri = 3.9 * u;
+        for (int i = 0; i < 10; i++) {
+            double ang = Math.toRadians(-90 + i * 36);
+            double rad = (i % 2 == 0) ? ro : ri;
+            float x = (float) (cx + Math.cos(ang) * rad);
+            float y = (float) (cy + Math.sin(ang) * rad);
+            if (i == 0) star.moveTo(x, y); else star.lineTo(x, y);
+        }
+        star.close();
+        if (filled) {
+            setSolid(col);
+            c.drawPath(star, fill);
+        } else {
+            stroke.setShader(null);
+            stroke.setColor(col);
+            stroke.setStrokeWidth(1.65f * u);
+            c.drawPath(star, stroke);
+        }
+    }
+
+    /** COUI-Demo NavigationBar clean gear outline/filled icon for Settings tab. */
+    private void drawNavGear(Canvas c, float u, boolean filled) {
+        int col = tintOverride != 0 ? tintOverride
+                : (dark ? (filled ? 0xFFFFFFFF : 0xB3FFFFFF) : (filled ? 0xFF141414 : 0x99000000));
+        float cx = 12f * u, cy = 12f * u;
+        stroke.setShader(null);
+        stroke.setColor(col);
+        stroke.setStrokeWidth(1.7f * u);
+        if (filled) {
+            setSolid(col);
+            for (int i = 0; i < 8; i++) {
+                c.save();
+                c.rotate(i * 45f, cx, cy);
+                c.drawRoundRect(new RectF(cx - 1.5f * u, 3.0f * u, cx + 1.5f * u, 6.2f * u), 1.1f * u, 1.1f * u, fill);
+                c.restore();
+            }
+            c.drawCircle(cx, cy, 6.2f * u, fill);
+            setSolid(dark ? 0xFF1E1E20 : 0xFFFFFFFF);
+            c.drawCircle(cx, cy, 2.7f * u, fill);
+        } else {
+            for (int i = 0; i < 8; i++) {
+                c.save();
+                c.rotate(i * 45f, cx, cy);
+                c.drawLine(cx, 3.6f * u, cx, 5.4f * u, stroke);
+                c.restore();
+            }
+            c.drawCircle(cx, cy, 5.8f * u, stroke);
+            c.drawCircle(cx, cy, 2.4f * u, stroke);
+        }
+    }
+
+    /** Clean white microphone glyph for the COUI bottom-right floating voice FAB. */
+    private void drawFabMic(Canvas c, float u) {
+        int col = tintOverride != 0 ? tintOverride : 0xFFFFFFFF;
+        stroke.setShader(null);
+        stroke.setColor(col);
+        stroke.setStrokeWidth(1.9f * u);
+        c.drawRoundRect(new RectF(8.6f * u, 3.6f * u, 15.4f * u, 13.8f * u), 3.4f * u, 3.4f * u, stroke);
+        c.drawArc(new RectF(5.8f * u, 8.2f * u, 18.2f * u, 16.8f * u), 0f, 180f, false, stroke);
+        c.drawLine(12f * u, 16.8f * u, 12f * u, 20.4f * u, stroke);
+        c.drawLine(8.8f * u, 20.4f * u, 15.2f * u, 20.4f * u, stroke);
     }
 
     /** ColorOS 17 `个性化 → 颜色` 4 overlapping circular dots with subtle white ring separators. */

@@ -1,84 +1,79 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!--
-  ColorOS 17 (COUI 17) × 适老化融合设计令牌（手机形态专用；手表与悬浮层深色令牌在 colors.xml / dimens.xml，未改动）
+  ColorOS 17 (COUI 17) 标准正常比例设计令牌（手机形态专用；手表与悬浮层深色令牌在 colors.xml / dimens.xml，未改动）
 
-  视觉基准：
-    · 浅色画布 #F0F1F2 + 纯白无边框 G2 超椭圆卡片 #FFFFFF + 柔和内嵌块 #F5F6F8；
-    · COUI 主题蓝经 WCAG AA 标定 #0065E0（白字 5.33:1、浅蓝底 #EBF3FF 上 4.77:1）；
-    · 正文 #191919、次文 #4A4E54，正文对比度 ≥ 7:1，不跟随莫奈动态取色（values-v31 不覆盖）；
-    · 大字号（正文 20sp、按钮 22sp、标题 32sp、最小 18sp）与大触控（≥ 64dp，minHeight 不写死高度）全部保留。
+  严格对齐 COUI-Demo (com.itos.coui) 与 ColorOS 17 真机规范：
+    · 浅色画布 #F0F1F2 + 纯白无边框 24dp G2 超椭圆卡片 #FFFFFF + 内嵌软灰 #F5F5F5；
+    · 深色增强暗色（纯黑 OLED #000000 + #1A1A1A 卡片 + #1E1E1E 浮层）；
+    · COUI 亮蓝主色 #0074F0（接近真机 #0080FF 且满足 WCAG AA 白字 ≥4.5:1）、90% 黑主文 #191919、清爽灰次文 #666A70；
+    · 正常手机排版字阶（CouiTextKind）：大标题 28sp、顶栏/弹窗 18sp、正文/列表/按钮 16sp、输入 15sp、分段/右值 14sp、说明 13sp、分组标题 12sp；
+    · 正常控件度量（CouiPageDefaults / CouiButtonDefaults）：按钮 44dp、列表行 48dp、输入 48dp、开关 44×24dp、页面外距 16dp、卡片内距 16dp、分组标题缩进 16dp（距屏缘 32dp）。
 -->
 <resources>
     <!-- ===== ColorOS 17 浅色模式颜色 ===== -->
-    <color name="elder_bg">#F0F1F2</color>
-    <color name="elder_card">#FFFFFF</color>
-    <color name="elder_card_inner">#F5F6F8</color>
-    <color name="elder_border">#8E939A</color>
-    <color name="elder_divider">#E2E5EA</color>
+    <color name="elder_bg">#F0F1F2</color>            <!-- CouiPresets.Light.background -->
+    <color name="elder_card">#FFFFFF</color>          <!-- CouiPresets.Light.card -->
+    <color name="elder_card_inner">#F5F5F5</color>    <!-- ColorOS 17 卡片内嵌瓷砖/输入框软灰底 -->
+    <color name="elder_border">#8E939A</color>        <!-- 非文字轮廓（≥3.0:1） -->
+    <color name="elder_divider">#1F000000</color>     <!-- CouiPresets.Light.outlineVariant (12% 黑) -->
 
-    <color name="elder_text">#191919</color>
-    <color name="elder_text_2">#4A4E54</color>
-    <color name="elder_hint">#686D75</color>
+    <color name="elder_text">#191919</color>          <!-- 90% 黑主文字（17.58:1 on white） -->
+    <color name="elder_text_2">#666A70</color>        <!-- COUI 次文字（5.39:1 on white / 4.76:1 on #F0F1F2） -->
+    <color name="elder_hint">#6E7278</color>          <!-- 输入提示（4.85:1 on white） -->
 
-    <color name="elder_primary">#0065E0</color>
-    <color name="elder_primary_pressed">#0050B5</color>
-    <color name="elder_primary_soft">#EBF3FF</color>
+    <color name="elder_primary">#0071EB</color>       <!-- COUI 17 亮蓝主色（WCAG AA 4.59:1 on white） -->
+    <color name="elder_primary_pressed">#005EC4</color>
+    <color name="elder_primary_soft">#EBF3FF</color>  <!-- ColorOS 17 选中态淡蓝瓷砖底 -->
     <color name="elder_on_primary">#FFFFFF</color>
-    <color name="elder_secondary_btn">#EBECEE</color>
+    <color name="elder_secondary_btn">#EBECEE</color> <!-- CouiButtonDefaults.secondaryColors 浅灰胶囊 -->
     <color name="elder_secondary_btn_pressed">#DCDFE4</color>
 
-    <color name="elder_danger">#D12B20</color>
-    <color name="elder_danger_pressed">#A82017</color>
+    <color name="elder_danger">#DB382C</color>        <!-- CouiDialogDefaults.destructive（4.68:1） -->
+    <color name="elder_danger_pressed">#B52A20</color>
 
-    <color name="elder_ok_bg">#E1F6E4</color>
-    <color name="elder_ok_text">#005C0A</color>
-    <color name="elder_warn_bg">#FFEFE0</color>
-    <color name="elder_warn_pressed">#FFE0C2</color>
-    <color name="elder_warn_border">#A55100</color>
-    <color name="elder_warn_text">#7A3400</color>
-    <color name="elder_err_bg">#FDE8E6</color>
-    <color name="elder_err_pressed">#FBD5D1</color>
-    <color name="elder_err_text">#911B13</color>
-    <color name="elder_disabled_bg">#D9DCE0</color>
-    <color name="elder_disabled_text">#4C5057</color>
-    <color name="elder_scrim">#66000000</color>
+    <color name="elder_ok_bg">#E6F7E8</color>         <!-- COUI 17 成功淡绿容器 -->
+    <color name="elder_ok_text">#006E12</color>       <!-- 6.08:1 on ok_bg -->
+    <color name="elder_warn_bg">#FFF2E5</color>       <!-- COUI 17 提醒淡橙容器 -->
+    <color name="elder_warn_border">#FF7700</color>
+    <color name="elder_warn_text">#8C3E00</color>     <!-- 6.80:1 on warn_bg -->
+    <color name="elder_err_bg">#FDECEB</color>        <!-- COUI 17 错误淡红容器 -->
+    <color name="elder_err_text">#A61F17</color>      <!-- 6.72:1 on err_bg -->
+    <color name="elder_disabled_bg">#E2E4E8</color>
+    <color name="elder_disabled_text">#5A5E66</color>
+    <color name="elder_scrim">#4D000000</color>       <!-- COUI 17 底部抽屉柔和遮罩 -->
 
     <!-- ===== ColorOS 17 增强暗色（OLED 纯黑）颜色 ===== -->
-    <color name="coui_dark_bg">#000000</color>
-    <color name="coui_dark_card">#1A1A1A</color>
-    <color name="coui_dark_panel">#1E1E1E</color>
-    <color name="coui_dark_text">#F2F2F5</color>
-    <color name="coui_dark_text_2">#B8BCC4</color>
-    <color name="coui_dark_hint">#8C919B</color>
-    <color name="coui_dark_primary">#086FE6</color>
+    <color name="coui_dark_bg">#000000</color>        <!-- 纯黑 OLED 画布 -->
+    <color name="coui_dark_card">#1A1A1A</color>      <!-- #1AFFFFFF on #000000 -->
+    <color name="coui_dark_panel">#1E1E1E</color>     <!-- 弹窗与底抽屉表面 -->
+    <color name="coui_dark_text">#E8E8EC</color>      <!-- 90% 白主文字 -->
+    <color name="coui_dark_text_2">#9A9CA3</color>    <!-- 次文字 -->
+    <color name="coui_dark_hint">#7A7D85</color>
+    <color name="coui_dark_primary">#1480F0</color>
 
+    <!-- ===== 正常手机排版字阶（严格对齐 CouiTextKind） ===== -->
+    <dimen name="elder_text_title">28sp</dimen>       <!-- 首页大标题（HomeTitle） -->
+    <dimen name="coui_text_topbar">18sp</dimen>       <!-- 二级页顶栏 / 弹窗标题（TopBar / SheetTitle） -->
+    <dimen name="elder_text_hero">16sp</dimen>        <!-- 主操作胶囊按钮（CouiTextKind.Button） -->
+    <dimen name="elder_text_button">15sp</dimen>      <!-- 常规按钮 -->
+    <dimen name="elder_text_section">16sp</dimen>     <!-- 卡片内标题 / 列表主标题（ItemTitle） -->
+    <dimen name="elder_text_body">15sp</dimen>        <!-- 正文与输入（Search / Body） -->
+    <dimen name="coui_text_seg">14sp</dimen>          <!-- 分段栏 / 瓷砖 / 数值（SegmentedControl / ItemValue） -->
+    <dimen name="elder_text_small">13sp</dimen>       <!-- 列表说明与副文（ItemSummary） -->
+    <dimen name="coui_text_group">12sp</dimen>        <!-- 卡片外分组标题与脚注（GroupTitle / GroupFooter） -->
 
-    <!-- ===== 字号（适老化大字下限 ≥ 18sp） ===== -->
-    <dimen name="elder_text_title">32sp</dimen>
-    <dimen name="elder_text_hero">26sp</dimen>
-    <dimen name="elder_text_button">22sp</dimen>
-    <dimen name="elder_text_section">22sp</dimen>
-    <dimen name="elder_text_body">20sp</dimen>
-    <dimen name="elder_text_small">18sp</dimen>
-
-    <!-- ===== 尺寸（COUI 17 16dp 栅格 × 适老化大触控） ===== -->
-    <dimen name="elder_touch">64dp</dimen>
-    <dimen name="elder_touch_hero">96dp</dimen>
-    <dimen name="elder_touch_run">80dp</dimen>
-    <dimen name="elder_touch_tile">76dp</dimen>
-    <dimen name="elder_input_min">72dp</dimen>
-    <dimen name="elder_page_margin">16dp</dimen>
-    <dimen name="elder_card_padding">20dp</dimen>
-    <dimen name="elder_group_indent">16dp</dimen>
-    <dimen name="elder_gap">16dp</dimen>
-    <dimen name="elder_gap_s">10dp</dimen>
-    <dimen name="elder_icon_pad">14dp</dimen>
-
-    <!-- ===== 形状（XML 回退态走令牌；运行时由 CouiThemeEngine 接管为 G2 超椭圆） ===== -->
-    <dimen name="elder_radius_card">24dp</dimen>
-    <dimen name="elder_radius_field">16dp</dimen>
-    <dimen name="elder_stroke_thin">1dp</dimen>
-    <dimen name="elder_stroke">1dp</dimen>
-    <dimen name="elder_stroke_bold">2dp</dimen>
+    <!-- ===== 正常手机控件度量（严格对齐 CouiPageDefaults / CouiButtonDefaults） ===== -->
+    <dimen name="elder_touch">44dp</dimen>            <!-- CouiButtonDefaults.minHeight = 44dp -->
+    <dimen name="elder_touch_hero">46dp</dimen>       <!-- 主页主操作胶囊（紧凑精致） -->
+    <dimen name="elder_touch_run">46dp</dimen>        <!-- 开始 / 停止主胶囊 -->
+    <dimen name="elder_input_min">48dp</dimen>        <!-- CouiTextFieldDefaults 输入最小高度 -->
+    <dimen name="coui_row_min">48dp</dimen>           <!-- CouiPageDefaults.rowMinHeight = 48dp -->
+    <dimen name="coui_topbar_btn">44dp</dimen>        <!-- 顶栏圆形玻璃/纯白悬浮按钮 -->
+    <dimen name="elder_page_margin">16dp</dimen>      <!-- CouiPageDefaults.horizontalMargin = 16dp -->
+    <dimen name="elder_card_padding">16dp</dimen>     <!-- CouiPageDefaults.rowPadding = 16dp -->
+    <dimen name="elder_group_indent">16dp</dimen>     <!-- 叠加 page_margin(16dp) = 32dp 精确左对齐 -->
+    <dimen name="elder_gap">12dp</dimen>              <!-- CouiPageDefaults.categoryTopSpacing = 12dp -->
+    <dimen name="elder_gap_s">8dp</dimen>
+    <dimen name="elder_icon_pad">12dp</dimen>
 </resources>

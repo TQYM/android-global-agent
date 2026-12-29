@@ -124,19 +124,45 @@ public final class CouiThemeEngine {
     // ─────────────────────────── System Bars & Window ───────────────────────────
 
     public static void applySystemBars(Activity a, boolean dark) {
+        if (a == null) return;
         Window w = a.getWindow();
         if (w == null) return;
         w.setStatusBarColor(Color.TRANSPARENT);
         w.setNavigationBarColor(Color.TRANSPARENT);
+        View dec = w.peekDecorView();
+        if (dec == null) {
+            // Before setContentView(), PhoneWindow.mDecor is null; calling w.getInsetsController()
+            // throws NullPointerException on Android 17 (API 37). applyTree() re-invokes this
+            // once the layout is attached.
+            return;
+        }
+        applySystemBarAppearance(w, dec, dark);
+    }
+
+    private static void applySystemBarAppearance(Window w, View dec, boolean dark) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            WindowInsetsController ctrl = w.getInsetsController();
+            final int mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                    | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+            final int appearance = dark ? 0 : mask;
+            WindowInsetsController ctrl = dec.getWindowInsetsController();
+            if (ctrl == null) {
+                try {
+                    ctrl = w.getInsetsController();
+                } catch (Throwable ignored) {
+                    ctrl = null;
+                }
+            }
             if (ctrl != null) {
-                int mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
-                        | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
-                ctrl.setSystemBarsAppearance(dark ? 0 : mask, mask);
+                ctrl.setSystemBarsAppearance(appearance, mask);
+            } else {
+                dec.post(() -> {
+                    WindowInsetsController delayed = dec.getWindowInsetsController();
+                    if (delayed != null) {
+                        delayed.setSystemBarsAppearance(appearance, mask);
+                    }
+                });
             }
         } else {
-            View dec = w.getDecorView();
             int flags = dec.getSystemUiVisibility();
             int lightFlags = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
             dec.setSystemUiVisibility(dark ? (flags & ~lightFlags) : (flags | lightFlags));
@@ -145,12 +171,11 @@ public final class CouiThemeEngine {
 
     // ─────────────────────────── Surface & Control Stylers ───────────────────────────
 
-    /** Borderless ColorOS 17 24dp G2 superellipse group card (subtle rim on OLED dark). */
+    /** Borderless ColorOS 17 24dp G2 superellipse group card (pure borderless in both Light & OLED Dark). */
     public static void styleCard(View card, Context ctx, boolean dark) {
         if (card == null) return;
         float r = dp(ctx, 24);
         CouiSquircleDrawable bg = CouiSquircleDrawable.card(r).fill(cardBg(dark));
-        if (dark) bg.stroke(CouiSpecs.DARK_RIM_BORDER, dp(ctx, 1) * 0.75f);
         card.setBackground(bg);
         CouiSquircleDrawable.applyOutline(card, r, CouiSpecs.CARD_SQUIRCLE_WEIGHT, false, false);
     }
@@ -163,14 +188,13 @@ public final class CouiThemeEngine {
         v.setBackground(bg);
     }
 
-    /** ColorOS 17 primary capsule button with vivid accent fill & elastic press feedback. */
+    /** ColorOS 17 primary capsule button: pure flat luminous accent fill (CouiButtonDefaults). */
     public static void stylePrimaryButton(Button btn, Context ctx, boolean dark,
             CouiSpecs.PaletteSpec palette) {
         if (btn == null) return;
         int fill = palette.primary(dark);
-        int top = brighten(fill, dark ? 0.08f : 0.06f);
         CouiSquircleDrawable bg = CouiSquircleDrawable.capsule()
-                .gradient(top, fill)
+                .fill(fill)
                 .pressedFill(palette.primaryPressed(dark))
                 .disabledFill(dark ? CouiSpecs.DARK_DISABLED_BG : CouiSpecs.LIGHT_DISABLED_BG);
         btn.setBackground(bg);
@@ -183,9 +207,8 @@ public final class CouiThemeEngine {
     public static void styleDangerButton(Button btn, Context ctx, boolean dark) {
         if (btn == null) return;
         int fill = dangerFill(dark);
-        int top = brighten(fill, 0.07f);
         CouiSquircleDrawable bg = CouiSquircleDrawable.capsule()
-                .gradient(top, fill)
+                .fill(fill)
                 .pressedFill(dangerPressed(dark))
                 .disabledFill(dark ? CouiSpecs.DARK_DISABLED_BG : CouiSpecs.LIGHT_DISABLED_BG);
         btn.setBackground(bg);
@@ -195,15 +218,15 @@ public final class CouiThemeEngine {
     }
 
     /**
-     * ColorOS 17 secondary capsule button: soft tinted pill (no harsh outline box),
-     * crisp accent text & icon, elastic press feedback.
+     * ColorOS 17 secondary capsule button (CouiButtonDefaults.secondaryColors):
+     * soft tinted pill (no harsh outline box), crisp onSurface text, elastic press feedback.
      */
     public static void styleSecondaryButton(Button btn, Context ctx, boolean dark,
             CouiSpecs.PaletteSpec palette) {
         if (btn == null) return;
         int soft = dark ? CouiSpecs.DARK_SECONDARY_BTN : CouiSpecs.LIGHT_SECONDARY_BTN;
         int pressed = dark ? CouiSpecs.DARK_SECONDARY_BTN_PRESSED : CouiSpecs.LIGHT_SECONDARY_BTN_PRESSED;
-        int fg = palette.accentText(dark);
+        int fg = textPrimary(dark);
         CouiSquircleDrawable bg = CouiSquircleDrawable.capsule()
                 .fill(soft)
                 .pressedFill(pressed)
@@ -214,10 +237,48 @@ public final class CouiThemeEngine {
         CouiPressFeedback.attach(btn);
     }
 
+    /** ColorOS 17 floating white/elevated circular icon button (TopAppBarButton, contour glass). */
+    public static void styleTopBarCircle(Button btn, Context ctx, boolean dark,
+            Drawable centerIcon) {
+        if (btn == null) return;
+        int fill = dark ? 0xEB222224 : 0xF7FFFFFF;
+        int rim = dark ? 0x2EFFFFFF : 0x16000000;
+        CouiSquircleDrawable bg = CouiSquircleDrawable.capsule()
+                .fill(fill)
+                .stroke(rim, dp(ctx, 0.75f))
+                .pressMask(dark ? CouiSpecs.DARK_PRESS_MASK : CouiSpecs.LIGHT_PRESS_MASK);
+        if (centerIcon != null) {
+            android.graphics.drawable.LayerDrawable layer =
+                    new android.graphics.drawable.LayerDrawable(new Drawable[]{bg, centerIcon});
+            int iconW = centerIcon.getIntrinsicWidth();
+            int iconH = centerIcon.getIntrinsicHeight();
+            if (iconW > 0 && iconH > 0) {
+                layer.setLayerSize(1, iconW, iconH);
+            }
+            layer.setLayerGravity(1, android.view.Gravity.CENTER);
+            btn.setBackground(layer);
+        } else {
+            btn.setBackground(bg);
+        }
+        btn.setCompoundDrawablesRelative(null, null, null, null);
+        btn.setElevation(dark ? dp(ctx, 2) : dp(ctx, 3));
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            btn.setOutlineAmbientShadowColor(dark ? 0x66000000 : 0x22000000);
+            btn.setOutlineSpotShadowColor(dark ? 0x80000000 : 0x2A000000);
+        }
+        CouiSquircleDrawable.applyOutline(btn, dp(ctx, 999), CouiSpecs.CIRCULAR_WEIGHT, true, false);
+        CouiPressFeedback.attach(btn);
+    }
+
     /** ColorOS 17 floating white/elevated header capsule button (e.g. TopBar Settings / Back). */
     public static void styleTopBarPill(Button btn, Context ctx, boolean dark,
             CouiIndicatorDrawable leadingIcon, CouiSpecs.PaletteSpec palette) {
         if (btn == null) return;
+        CharSequence label = btn.getText();
+        if ((label == null || label.length() == 0) && leadingIcon != null) {
+            styleTopBarCircle(btn, ctx, dark, leadingIcon);
+            return;
+        }
         CouiSquircleDrawable bg = CouiSquircleDrawable.capsule()
                 .fill(cardBg(dark))
                 .pressMask(dark ? CouiSpecs.DARK_PRESS_MASK : CouiSpecs.LIGHT_PRESS_MASK);
@@ -230,6 +291,7 @@ public final class CouiThemeEngine {
         } else {
             btn.setCompoundDrawableTintList(ColorStateList.valueOf(palette.accentText(dark)));
         }
+        btn.setElevation(dark ? 0f : dp(ctx, 1.5f));
         CouiPressFeedback.attach(btn);
     }
 
@@ -267,25 +329,74 @@ public final class CouiThemeEngine {
         row.setBackground(bg);
         row.setTextColor(textPrimary(dark));
         Drawable end = trailingChevron
-                ? CouiIndicatorDrawable.icon(ctx, CouiIndicatorDrawable.Glyph.CHEVRON_RIGHT, dark, 22)
+                ? CouiIndicatorDrawable.icon(ctx, CouiIndicatorDrawable.Glyph.CHEVRON_RIGHT, dark, 16)
                 : null;
         row.setCompoundDrawableTintList(null);
         row.setCompoundDrawablesRelative(leadingIcon, null, end, null);
         CouiPressFeedback.attachListRow(row);
     }
 
-    /** ColorOS 17 soft-filled EditText (16dp G2 squircle, smooth 2dp accent focus stroke). */
+    /** ColorOS 17 borderless soft-filled EditText (zero harsh gray box; clean focus accent rim). */
     public static void styleInput(EditText et, Context ctx, boolean dark,
             CouiSpecs.PaletteSpec palette) {
         if (et == null) return;
-        float r = dp(ctx, 16);
+        float r = dp(ctx, 14);
         CouiSquircleDrawable bg = CouiSquircleDrawable.tile(r)
                 .fill(innerBg(dark))
-                .stroke(dark ? 0x38FFFFFF : 0x26000000, dp(ctx, 1))
-                .focusedStroke(palette.primary(dark), dp(ctx, 2));
+                .focusedStroke(palette.primary(dark), dp(ctx, 1.5f));
         et.setBackground(bg);
         et.setTextColor(textPrimary(dark));
         et.setHintTextColor(textHint(dark));
+    }
+
+    /**
+     * Floating COUI-Demo glass capsule/circle container (used by NavigationBar & theme ball):
+     * translucent surface + crisp contour rim + soft ambient elevation shadow.
+     */
+    public static void styleFloatingGlass(View v, Context ctx, boolean dark) {
+        if (v == null) return;
+        int fill = dark ? 0xEB1C1C1E : 0xF5FFFFFF;
+        int rim = dark ? 0x33FFFFFF : 0x18000000;
+        CouiSquircleDrawable bg = CouiSquircleDrawable.capsule()
+                .fill(fill)
+                .stroke(rim, dp(ctx, 0.8f));
+        v.setBackground(bg);
+        v.setElevation(dark ? dp(ctx, 4) : dp(ctx, 8));
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            v.setOutlineAmbientShadowColor(dark ? 0x80000000 : 0x1F000000);
+            v.setOutlineSpotShadowColor(dark ? 0x99000000 : 0x2E000000);
+        }
+        CouiSquircleDrawable.applyOutline(v, dp(ctx, 999), CouiSpecs.CIRCULAR_WEIGHT, true, false);
+    }
+
+    /** Floating COUI-Demo colored circular FAB with tinted caustic shadow. */
+    public static void styleFloatingFab(View v, Context ctx, boolean dark, int accentColor) {
+        if (v == null) return;
+        CouiSquircleDrawable bg = CouiSquircleDrawable.capsule()
+                .fill(accentColor)
+                .stroke(0x38FFFFFF, dp(ctx, 0.8f))
+                .pressMask(0x22000000);
+        v.setBackground(bg);
+        v.setElevation(dp(ctx, 8));
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            int glow = (accentColor & 0x00FFFFFF) | 0x66000000;
+            v.setOutlineAmbientShadowColor(glow);
+            v.setOutlineSpotShadowColor(glow);
+        }
+        CouiSquircleDrawable.applyOutline(v, dp(ctx, 999), CouiSpecs.CIRCULAR_WEIGHT, true, false);
+        CouiPressFeedback.attach(v);
+    }
+
+    /** Top progressive fade scrim so scrolled content dissolves smoothly beneath the status bar. */
+    public static void styleTopFade(View fadeView, boolean dark) {
+        if (fadeView == null) return;
+        int bg = pageBg(dark);
+        int mid = (bg & 0x00FFFFFF) | 0xCC000000;
+        int zero = bg & 0x00FFFFFF;
+        android.graphics.drawable.GradientDrawable gd = new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{bg, mid, zero});
+        fadeView.setBackground(gd);
     }
 
     /** Semantic status pill (OK / Warn / Error / Info / Neutral) in G2 squircle style. */
@@ -348,7 +459,7 @@ public final class CouiThemeEngine {
         }
         btn.setBackground(bg);
         btn.setTextColor(selected ? item.accentText(dark) : textPrimary(dark));
-        CouiIndicatorDrawable dots = CouiIndicatorDrawable.paletteDots(ctx, item.previewDots, 66, 22);
+        CouiIndicatorDrawable dots = CouiIndicatorDrawable.paletteDots(ctx, item.previewDots, 48, 16);
         btn.setCompoundDrawableTintList(null);
         btn.setCompoundDrawablesRelative(null, dots, null, null);
         CouiPressFeedback.attach(btn);
@@ -368,16 +479,16 @@ public final class CouiThemeEngine {
         if (divider != null) divider.setBackgroundColor(dividerColor(dark));
     }
 
-    /** Dialog window background (36dp G2 superellipse surface, ColorOS 17 Dialog style). */
+    /** Dialog window background (40dp G2 superellipse surface, ColorOS 17 CouiDialogDefaults). */
     public static Drawable dialogBackground(Context ctx, boolean dark) {
-        CouiSquircleDrawable bg = CouiSquircleDrawable.dialog(dp(ctx, 36)).fill(panelBg(dark));
+        CouiSquircleDrawable bg = CouiSquircleDrawable.dialog(dp(ctx, 40)).fill(panelBg(dark));
         if (dark) bg.stroke(CouiSpecs.DARK_RIM_BORDER, dp(ctx, 1));
         return bg;
     }
 
     /** Bottom sheet background (45dp top-only G2 superellipse, ColorOS 17 BottomSheet spec). */
     public static Drawable bottomSheetBackground(Context ctx, boolean dark) {
-        CouiSquircleDrawable bg = CouiSquircleDrawable.topSheet(dp(ctx, 42)).fill(panelBg(dark));
+        CouiSquircleDrawable bg = CouiSquircleDrawable.topSheet(dp(ctx, 45)).fill(panelBg(dark));
         if (dark) bg.stroke(CouiSpecs.DARK_RIM_BORDER, dp(ctx, 1));
         return bg;
     }
@@ -396,6 +507,7 @@ public final class CouiThemeEngine {
 
         if ("coui_page".equals(tag)) {
             root.setBackgroundColor(pageBg(dark));
+            if (ctx instanceof Activity) applySystemBars((Activity) ctx, dark);
         } else if ("coui_card".equals(tag)) {
             styleCard(root, ctx, dark);
         } else if ("coui_card_inner".equals(tag)) {
@@ -406,13 +518,14 @@ public final class CouiThemeEngine {
             styleDivider(root, dark);
         } else if ("coui_sheet".equals(tag)) {
             root.setBackground(bottomSheetBackground(ctx, dark));
-            CouiSquircleDrawable.applyOutline(root, dp(ctx, 42),
+            CouiSquircleDrawable.applyOutline(root, dp(ctx, 45),
                     CouiSpecs.DIALOG_SQUIRCLE_WEIGHT, false, true);
         } else if ("coui_sheet_handle".equals(tag)) {
             root.setBackground(CouiSquircleDrawable.capsule()
                     .fill(dark ? 0x4DFFFFFF : 0x33000000));
         } else if ("coui_scrim".equals(tag)) {
             root.setBackgroundColor(dark ? CouiSpecs.DARK_SCRIM : CouiSpecs.LIGHT_SCRIM);
+            if (ctx instanceof Activity) applySystemBars((Activity) ctx, dark);
         } else if ("coui_neutral_pill".equals(tag)) {
             styleStatusPill(root, ctx, dark, innerBg(dark), 0, 0f);
             if (root instanceof TextView) ((TextView) root).setTextColor(textPrimary(dark));
@@ -424,7 +537,7 @@ public final class CouiThemeEngine {
             styleDangerButton((Button) root, ctx, dark);
         } else if ("coui_btn_back".equals(tag) && root instanceof Button) {
             styleTopBarPill((Button) root, ctx, dark,
-                    CouiIndicatorDrawable.icon(ctx, CouiIndicatorDrawable.Glyph.BACK_ARROW, dark, 22),
+                    CouiIndicatorDrawable.icon(ctx, CouiIndicatorDrawable.Glyph.BACK_ARROW, dark, 20),
                     palette);
         } else if ("coui_text_secondary".equals(tag) && root instanceof TextView) {
             ((TextView) root).setTextColor(textSecondary(dark));

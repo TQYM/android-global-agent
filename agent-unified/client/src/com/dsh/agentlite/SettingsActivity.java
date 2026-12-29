@@ -2,7 +2,6 @@
 
 package com.dsh.agentlite;
 
-import android.app.Activity;
 import android.app.AlertDialog;
 import android.os.Build;
 import android.os.Bundle;
@@ -14,27 +13,30 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.Switch;
 import android.widget.TextView;
-
 import android.widget.Toast;
 
+import androidx.activity.ComponentActivity;
+
 import com.dsh.agentlite.coui.CouiIndicatorDrawable;
-import com.dsh.agentlite.coui.CouiPressFeedback;
 import com.dsh.agentlite.coui.CouiSpecs;
 import com.dsh.agentlite.coui.CouiThemeEngine;
+import com.dsh.agentlite.ui.AgentCouiHost;
+import com.dsh.agentlite.ui.AgentSettingsUiState;
 
 /**
- * 二级设置页（手机形态）。
+ * 二级设置页（手机形态 · ColorOS 17 COUI × 适老化版）。
  *
  * 原主页配置面板（etBase / etKey / etModel / etAsr / etPlanner / etMaxSteps / swVision
  * 与保存按钮）整体搬到这里，Prefs 读写逻辑与原来完全一致；
- * 另外承载账号额度、兑换码、同账号设备列表、同步状态与保活入口。
+ * 另外承载账号额度、兑换码、同账号设备列表、同步状态、保活入口与 ColorOS 17 外观配色。
  *
  * 手表形态不经过本页：手表主页的「设置」直接进 WatchSettingsActivity（自带配置项），
  * 本页只在手机路径被打开，因此搬移不会影响手表。
  */
-public class SettingsActivity extends Activity {
+public class SettingsActivity extends ComponentActivity {
 
     private Prefs prefs;
+    private AgentSettingsController couiCtrl;
     private EditText etBase, etKey, etModel, etAsr, etPlanner, etMaxSteps, etRedeem, etSyncServer;
     private EditText etAsrBase, etAsrKey;   // 云端语音（智谱 GLM 等）
     // 布局使用平台 Switch（已回归第一版 UI，不再依赖 Material 组件库）
@@ -55,12 +57,23 @@ public class SettingsActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        if (ElderUi.enabled(this) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            getWindow().setDecorFitsSystemWindows(false);
+        if (ElderUi.enabled(this)) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                getWindow().setDecorFitsSystemWindows(false);
+            }
         }
-        ElderUi.applyTheme(this);   // 手机：COUI 17 浅色/OLED 深色大字主题（须在 setContentView 之前）
-        setContentView(R.layout.activity_settings);
+        ElderUi.applyTheme(this);   // 手机：COUI 17 浅色/OLED 深色主题
         prefs = new Prefs(this);
+
+        if (!UiForm.isWatch(this)) {
+            AgentSettingsUiState st = new AgentSettingsUiState();
+            couiCtrl = new AgentSettingsController(this, prefs, st, null, null);
+            couiCtrl.loadInitial();
+            AgentCouiHost.mountSettings(this, st, couiCtrl, this::finish);
+            return;
+        }
+
+        setContentView(R.layout.activity_settings);
 
         if (UiForm.isWatch(this)) {
             int edge = UiForm.watchEdgePx(this);
@@ -69,9 +82,10 @@ public class SettingsActivity extends Activity {
                 content.setPadding(edge, content.getPaddingTop(), edge, content.getPaddingBottom());
             }
         } else {
-            View root = findViewById(R.id.rootSettings);
-            if (root != null) {
-                root.setOnApplyWindowInsetsListener((v, insets) -> {
+            View shell = findViewById(R.id.couiSettingsShell);
+            View insetTarget = shell != null ? shell : findViewById(R.id.rootSettings);
+            if (insetTarget != null) {
+                insetTarget.setOnApplyWindowInsetsListener((v, insets) -> {
                     int top = insets.getSystemWindowInsetTop();
                     int bottom = insets.getSystemWindowInsetBottom();
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -79,7 +93,14 @@ public class SettingsActivity extends Activity {
                         int nav = insets.getInsets(android.view.WindowInsets.Type.navigationBars()).bottom;
                         bottom = Math.max(bottom, Math.max(ime, nav));
                     }
-                    v.setPadding(0, top, 0, bottom);
+                    View scroll = findViewById(R.id.rootSettings);
+                    if (scroll != null) scroll.setPadding(0, top, 0, bottom);
+                    View topFade = findViewById(R.id.couiSettingsTopFade);
+                    if (topFade != null) {
+                        android.view.ViewGroup.LayoutParams flp = topFade.getLayoutParams();
+                        flp.height = top + Math.round(CouiThemeEngine.dp(this, 20));
+                        topFade.setLayoutParams(flp);
+                    }
                     return insets.consumeSystemWindowInsets();
                 });
             }
@@ -97,47 +118,57 @@ public class SettingsActivity extends Activity {
         setAdvancedVisible(!prefs.credentialRoute(prefs.model()).isUsable());
     }
 
-    /** COUI 17 视觉层：页面/卡片/胶囊按钮/输入框/胶囊开关由 applyTree 接管，这里补图标、牌卡与主题选择器。 */
+    /** 高级设置（模型 / 用量 / 屏幕适配 / 同步）收起与展开。 */
+    private void setAdvancedVisible(boolean show) {
+        android.view.View group = findViewById(R.id.advancedGroup);
+        Button toggle = findViewById(R.id.btnAdvanced);
+        if (group == null || toggle == null) return;
+        group.setVisibility(show ? android.view.View.VISIBLE : android.view.View.GONE);
+        String head = show ? "高级设置（点击收起）" : "高级设置";
+        String sub = "模型接口、语音、屏幕适配与同步";
+        if (ElderUi.enabled(this)) {
+            boolean dark = CouiThemeEngine.isDark(this);
+            android.text.SpannableString sp = new android.text.SpannableString(head + "\n" + sub);
+            int split = head.length();
+            sp.setSpan(new android.text.style.ForegroundColorSpan(CouiThemeEngine.textPrimary(dark)),
+                    0, split, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            sp.setSpan(new android.text.style.AbsoluteSizeSpan(13, true),
+                    split + 1, sp.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            sp.setSpan(new android.text.style.ForegroundColorSpan(CouiThemeEngine.textSecondary(dark)),
+                    split + 1, sp.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            toggle.setText(sp);
+            toggle.setCompoundDrawableTintList(null);
+            toggle.setCompoundDrawablesRelative(
+                    CouiIndicatorDrawable.icon(this, CouiIndicatorDrawable.Glyph.ADVANCED_CARDS, dark, 24),
+                    null,
+                    CouiIndicatorDrawable.icon(this, show
+                            ? CouiIndicatorDrawable.Glyph.CHEVRON_UP
+                            : CouiIndicatorDrawable.Glyph.CHEVRON_DOWN, dark, 16),
+                    null);
+        } else {
+            toggle.setText(head + "\n" + sub);
+        }
+    }
+
     private void applyCouiTheme() {
         boolean dark = CouiThemeEngine.isDark(this);
         CouiSpecs.PaletteSpec palette = CouiThemeEngine.palette(this);
-        CouiThemeEngine.applyTree(findViewById(R.id.rootSettings), this, dark, palette);
+        View shell = findViewById(R.id.couiSettingsShell);
+        CouiThemeEngine.applyTree(shell != null ? shell : findViewById(R.id.rootSettings), this, dark, palette);
+        CouiThemeEngine.styleTopFade(findViewById(R.id.couiSettingsTopFade), dark);
 
-        setHeaderIcon(R.id.tvAccountHead, CouiIndicatorDrawable.Glyph.ACCOUNT_WALLET, dark);
+        setHeaderIcon(R.id.tvAccountCardHead, CouiIndicatorDrawable.Glyph.ACCOUNT_WALLET, dark);
         setHeaderIcon(R.id.tvKeepAliveHead, CouiIndicatorDrawable.Glyph.KEEPALIVE_SHIELD, dark);
-        setHeaderIcon(R.id.tvAppearanceHead, CouiIndicatorDrawable.Glyph.COLOR_PALETTE, dark);
-        setHeaderIcon(R.id.tvModelHead, CouiIndicatorDrawable.Glyph.ADVANCED_CARDS, dark);
+        setHeaderIcon(R.id.tvCouiAppearanceHead, CouiIndicatorDrawable.Glyph.COLOR_PALETTE, dark);
         setHeaderIcon(R.id.tvTokenHead, CouiIndicatorDrawable.Glyph.TOKEN_BARS, dark);
         setHeaderIcon(R.id.tvDisplayHead, CouiIndicatorDrawable.Glyph.DISPLAY_SUN, dark);
         setHeaderIcon(R.id.tvSyncHead, CouiIndicatorDrawable.Glyph.SYNC_ORBIT, dark);
 
-        Button btnBack = findViewById(R.id.btnBack);
-        if (btnBack != null) {
-            btnBack.setCompoundDrawablesRelativeWithIntrinsicBounds(
-                    CouiIndicatorDrawable.icon(this, CouiIndicatorDrawable.Glyph.BACK_ARROW, dark, 22),
-                    null, null, null);
-            btnBack.setText("返回");
-            btnBack.setContentDescription("返回");
-        }
-        View adv = findViewById(R.id.btnAdvanced);
-        if (adv != null) {
-            CouiThemeEngine.styleInnerTile(adv, this, dark);
-            CouiPressFeedback.attachListRow(adv);
-            if (adv instanceof LinearLayout && ((LinearLayout) adv).getChildCount() > 0) {
-                View ic = ((LinearLayout) adv).getChildAt(0);
-                if (ic instanceof android.widget.ImageView) {
-                    ((android.widget.ImageView) ic).setImageDrawable(
-                            CouiIndicatorDrawable.icon(this, CouiIndicatorDrawable.Glyph.ADVANCED_CARDS, dark, 32));
-                }
-            }
-        }
-        updateAdvancedIcons(findViewById(R.id.advancedGroup) != null
-                && findViewById(R.id.advancedGroup).getVisibility() == View.VISIBLE);
-        for (int id : new int[]{R.id.swSingleModel, R.id.swVision, R.id.swSync}) {
-            View sw = findViewById(id);
-            if (sw instanceof Switch) {
-                CouiThemeEngine.styleSwitch((Switch) sw, this, dark, palette);
-            }
+        Button btnAdv = findViewById(R.id.btnAdvanced);
+        if (btnAdv != null) {
+            CouiThemeEngine.styleGroupRow(btnAdv, this, dark,
+                    CouiIndicatorDrawable.icon(this, CouiIndicatorDrawable.Glyph.ADVANCED_CARDS, dark, 24),
+                    false);
         }
         renderCouiAppearance(dark, palette);
     }
@@ -146,15 +177,19 @@ public class SettingsActivity extends Activity {
         TextView tv = findViewById(id);
         if (tv == null) return;
         tv.setCompoundDrawableTintList(null);
-        tv.setCompoundDrawablesRelativeWithIntrinsicBounds(
-                CouiIndicatorDrawable.icon(this, glyph, dark, 28), null, null, null);
-        tv.setCompoundDrawablePadding(Math.round(CouiThemeEngine.dp(this, 10)));
+        tv.setCompoundDrawablesRelative(CouiIndicatorDrawable.icon(this, glyph, dark, 20), null, null, null);
     }
 
     private void wireCouiAppearance() {
-        if (btnModeLight != null) btnModeLight.setOnClickListener(v -> switchCouiMode(CouiSpecs.MODE_LIGHT));
-        if (btnModeDark != null) btnModeDark.setOnClickListener(v -> switchCouiMode(CouiSpecs.MODE_DARK));
-        if (btnModeSystem != null) btnModeSystem.setOnClickListener(v -> switchCouiMode(CouiSpecs.MODE_SYSTEM));
+        if (btnModeLight != null) {
+            btnModeLight.setOnClickListener(v -> switchCouiMode(CouiSpecs.MODE_LIGHT));
+        }
+        if (btnModeDark != null) {
+            btnModeDark.setOnClickListener(v -> switchCouiMode(CouiSpecs.MODE_DARK));
+        }
+        if (btnModeSystem != null) {
+            btnModeSystem.setOnClickListener(v -> switchCouiMode(CouiSpecs.MODE_SYSTEM));
+        }
     }
 
     private void switchCouiMode(String mode) {
@@ -163,29 +198,33 @@ public class SettingsActivity extends Activity {
         recreate();
     }
 
-    /** 分段模式选择栏 + 8 套「个性化 → 颜色」四色叠点超椭圆配色卡（2 列）。 */
+    /** 渲染 ColorOS 17 分段外观选择栏 + 8 套「个性化 → 颜色」四色叠点超椭圆配色卡。 */
     private void renderCouiAppearance(boolean dark, CouiSpecs.PaletteSpec activePalette) {
         String mode = CouiThemeEngine.themeMode(this);
         CouiThemeEngine.styleSegmentTrack(findViewById(R.id.segModeTrack), this, dark);
         CouiThemeEngine.styleSegmentItem(btnModeLight, this, dark, CouiSpecs.MODE_LIGHT.equals(mode));
         CouiThemeEngine.styleSegmentItem(btnModeDark, this, dark, CouiSpecs.MODE_DARK.equals(mode));
         CouiThemeEngine.styleSegmentItem(btnModeSystem, this, dark, CouiSpecs.MODE_SYSTEM.equals(mode));
+
         if (couiPaletteContainer == null) return;
         couiPaletteContainer.removeAllViews();
-        int gap = Math.round(CouiThemeEngine.dp(this, 10));
-        int minH = Math.round(CouiThemeEngine.dp(this, 82));
-        int padH = Math.round(CouiThemeEngine.dp(this, 10));
-        int padV = Math.round(CouiThemeEngine.dp(this, 12));
-        float textPx = getResources().getDimension(R.dimen.elder_text_small);
+        int gap = Math.round(CouiThemeEngine.dp(this, 8));
+        int minH = Math.round(CouiThemeEngine.dp(this, 74));
+        int padH = Math.round(CouiThemeEngine.dp(this, 6));
+        int padV = Math.round(CouiThemeEngine.dp(this, 10));
+        float textPx = getResources().getDimension(R.dimen.coui_text_group);
+
+        // 4 columns × 2 rows matching ColorOS 17「个性化 → 颜色」real-device grid
         CouiSpecs.PaletteSpec[] all = CouiSpecs.CURATED_PALETTES;
-        for (int i = 0; i < all.length; i += 2) {
+        for (int i = 0; i < all.length; i += 4) {
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
             LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
             if (i > 0) rlp.topMargin = gap;
             row.setLayoutParams(rlp);
-            for (int col = 0; col < 2 && (i + col) < all.length; col++) {
+
+            for (int col = 0; col < 4 && (i + col) < all.length; col++) {
                 final CouiSpecs.PaletteSpec spec = all[i + col];
                 Button card = new Button(this);
                 card.setText(spec.labelZh);
@@ -198,9 +237,9 @@ public class SettingsActivity extends Activity {
                 card.setPadding(padH, padV, padH, padV);
                 card.setCompoundDrawablePadding(Math.round(CouiThemeEngine.dp(this, 6)));
                 card.setStateListAnimator(null);
+
                 boolean selected = spec.id.equals(activePalette.id);
                 CouiThemeEngine.stylePaletteCard(card, this, dark, spec, selected);
-                card.setContentDescription((selected ? "当前主题色：" : "切换主题色：") + spec.labelZh);
                 card.setOnClickListener(v -> {
                     if (spec.id.equals(prefs.couiPaletteId())) return;
                     prefs.setCouiPaletteId(spec.id);
@@ -208,39 +247,13 @@ public class SettingsActivity extends Activity {
                     setAdvancedVisible(findViewById(R.id.advancedGroup).getVisibility() == View.VISIBLE);
                     toast("已切换主题色：" + spec.labelZh);
                 });
+
                 LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
                         0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-                if (col == 1) clp.leftMargin = gap;
+                if (col > 0) clp.leftMargin = gap;
                 row.addView(card, clp);
             }
             couiPaletteContainer.addView(row);
-        }
-    }
-
-    /** 高级设置（模型 / 用量 / 屏幕适配 / 同步）收起与展开。 */
-    private void setAdvancedVisible(boolean show) {
-        android.view.View group = findViewById(R.id.advancedGroup);
-        android.view.View toggle = findViewById(R.id.btnAdvanced);
-        TextView title = findViewById(R.id.tvAdvancedTitle);
-        if (group == null || toggle == null || title == null) return;
-        group.setVisibility(show ? android.view.View.VISIBLE : android.view.View.GONE);
-        // 入口块拆成结构后，开关状态只改内部标题（24sp 加粗那行），说明行不动。
-        String state = show ? "高级设置（点这里收起）" : "高级设置（点开）";
-        title.setText(state);
-        // 读屏靠容器的 contentDescription 一次读完「标题。说明」，必须跟着状态一起改，
-        // 否则展开后读屏仍念「点开」，与画面不符。
-        toggle.setContentDescription(state + "。一般不用改，可以请家人帮忙");
-        updateAdvancedIcons(show);
-    }
-
-    private void updateAdvancedIcons(boolean show) {
-        if (!ElderUi.enabled(this)) return;
-        boolean dark = CouiThemeEngine.isDark(this);
-        android.widget.ImageView chev = findViewById(R.id.ivAdvancedChevron);
-        if (chev != null) {
-            chev.setImageDrawable(CouiIndicatorDrawable.icon(this,
-                    show ? CouiIndicatorDrawable.Glyph.CHEVRON_UP : CouiIndicatorDrawable.Glyph.CHEVRON_DOWN,
-                    dark, 22));
         }
     }
 
@@ -277,6 +290,10 @@ public class SettingsActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (couiCtrl != null) {
+            couiCtrl.refreshDynamic(true);
+            return;
+        }
         refreshTokens();
         refreshDisplay();
         refreshKeepAlive();

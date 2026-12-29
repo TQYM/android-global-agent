@@ -1,23 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!--
-  二级设置页（SettingsActivity · 手机适老化版）
-
-  分两层，老人只需要看上半页：
-    常用：① 我的账号（登录 / 额度 / 充值 / 兑换）  ② 让小帮手正常工作（无障碍 / 自启动 / 后台）
-    高级设置（默认收起，「一般不用改，可以请家人帮忙」）：
-          模型与接口配置 / 用量统计 / 屏幕适配 / 信息同步
-
-  全部控件 id 与改版前一致，SettingsActivity 的 Prefs 读写逻辑原样保留；
-  新增的只有收起/展开开关 btnAdvanced 与容器 advancedGroup。
+  二级设置页（SettingsActivity · ColorOS 17 COUI-Demo 1:1 规范版）
+  采用 COUI-Demo 二级页标准结构：左上角独立 44dp 柔影圆形 ← 返回球 → 下一行 34sp 大标题「设置」→
+  无描边 24dp 分组卡片 + 12sp 外部 GroupTitle + 44×24dp 胶囊开关 + 4×2 主题色板。
 -->
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/rootSettings"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/couiSettingsShell"
     android:tag="coui_page"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/elder_bg"
-    android:fillViewport="true">
+    android:background="@color/elder_bg">
+
+<ScrollView
+    android:id="@+id/rootSettings"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true"
+    android:clipToPadding="false">
 
     <LinearLayout
         android:id="@+id/settingsContent"
@@ -26,58 +26,169 @@
         android:layout_height="wrap_content"
         android:paddingLeft="@dimen/elder_page_margin"
         android:paddingRight="@dimen/elder_page_margin"
-        android:paddingTop="@dimen/elder_gap"
-        android:paddingBottom="@dimen/elder_card_padding">
+        android:paddingTop="8dp"
+        android:paddingBottom="32dp">
 
-        <!-- 顶栏：返回放左边、做大，老人最常找的就是它 -->
-        <LinearLayout
-            android:orientation="horizontal"
+        <!-- COUI-Demo 二级页标准顶栏：左上角独立 44dp 柔影圆形 ← 返回球，下一行 34sp 大标题 -->
+        <Button
+            android:id="@+id/btnBack"
+            style="@style/Elder.Button.TopBarCircle"
+            android:tag="coui_btn_back"
+            android:layout_width="@dimen/coui_topbar_btn"
+            android:layout_height="wrap_content"
+            android:text=""
+            android:contentDescription="返回"/>
+
+        <TextView
+            style="@style/Elder.Text.Title"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:gravity="center_vertical">
-            <Button
-                android:id="@+id/btnBack"
-                style="@style/Elder.Button.Secondary"
-                android:tag="coui_btn_back"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="0dp"
-                android:text="返回"/>
-            <TextView
-                style="@style/Elder.Text.Title"
-                android:layout_width="0dp"
-                android:layout_weight="1"
-                android:layout_height="wrap_content"
-                android:layout_marginLeft="@dimen/elder_gap"
-                android:text="设置"/>
-        </LinearLayout>
+            android:layout_marginTop="14dp"
+            android:layout_marginBottom="4dp"
+            android:paddingLeft="4dp"
+            android:text="设置"/>
 
-        <!-- ===== 一、我的账号 ===== -->
+        <!-- ===== 一、外观与配色（COUI-Demo 置顶主题设置） ===== -->
+        <TextView
+            style="@style/Elder.Text.GroupTitle"
+            android:tag="coui_text_secondary"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="主题与外观"/>
         <LinearLayout
             style="@style/Elder.Card"
-                android:tag="coui_card"
+            android:tag="coui_card"
+            android:layout_marginTop="2dp"
             android:layout_width="match_parent"
             android:layout_height="wrap_content">
             <TextView
+                android:id="@+id/tvCouiAppearanceHead"
                 style="@style/Elder.Text.Section"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:id="@+id/tvAccountHead"
-                android:text="我的账号"/>
+                android:gravity="center_vertical"
+                android:drawablePadding="10dp"
+                android:text="外观模式与主题色"/>
             <TextView
-                android:id="@+id/tvAccount"
-                style="@style/Elder.Text"
+                style="@style/Elder.Text.Note"
+                android:tag="coui_text_secondary"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/elder_gap_s"
+                android:layout_marginTop="4dp"
+                android:text="支持浅色与 OLED 纯黑深色，以及 8 套 ColorOS 17 精选配色"/>
+
+            <!-- COUI-Demo 卡片内分段选择栏 -->
+            <LinearLayout
+                android:id="@+id/segModeTrack"
+                android:orientation="horizontal"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:padding="4dp"
+                android:background="@drawable/bg_elder_card_inner">
+                <Button
+                    android:id="@+id/btnModeLight"
+                    style="@style/Elder.Button.Secondary"
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="0dp"
+                    android:minHeight="@dimen/elder_touch"
+                    android:paddingLeft="8dp"
+                    android:paddingRight="8dp"
+                    android:paddingTop="6dp"
+                    android:paddingBottom="6dp"
+                    android:textSize="@dimen/coui_text_seg"
+                    android:text="浅色"/>
+                <Button
+                    android:id="@+id/btnModeDark"
+                    style="@style/Elder.Button.Secondary"
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="0dp"
+                    android:layout_marginLeft="4dp"
+                    android:minHeight="@dimen/elder_touch"
+                    android:paddingLeft="8dp"
+                    android:paddingRight="8dp"
+                    android:paddingTop="6dp"
+                    android:paddingBottom="6dp"
+                    android:textSize="@dimen/coui_text_seg"
+                    android:text="深色"/>
+                <Button
+                    android:id="@+id/btnModeSystem"
+                    style="@style/Elder.Button.Secondary"
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="0dp"
+                    android:layout_marginLeft="4dp"
+                    android:minHeight="@dimen/elder_touch"
+                    android:paddingLeft="8dp"
+                    android:paddingRight="8dp"
+                    android:paddingTop="6dp"
+                    android:paddingBottom="6dp"
+                    android:textSize="@dimen/coui_text_seg"
+                    android:text="跟随系统"/>
+            </LinearLayout>
+
+            <TextView
+                style="@style/Elder.Text.Label"
+                android:tag="coui_text_secondary"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="精选颜色"/>
+
+            <!-- ColorOS 17 个性化 4×2 四色叠点超椭圆色板网格 -->
+            <LinearLayout
+                android:id="@+id/couiPaletteContainer"
+                android:orientation="vertical"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"/>
+        </LinearLayout>
+
+        <!-- ===== 二、我的账号 ===== -->
+        <TextView
+            style="@style/Elder.Text.GroupTitle"
+            android:tag="coui_text_secondary"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="我的账号"/>
+        <LinearLayout
+            style="@style/Elder.Card"
+            android:tag="coui_card"
+            android:layout_marginTop="2dp"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+            <TextView
+                android:id="@+id/tvAccountCardHead"
+                style="@style/Elder.Text.Section"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:drawablePadding="10dp"
+                android:text="账号与额度"/>
+            <TextView
+                android:id="@+id/tvAccount"
+                style="@style/Elder.Text.Note"
+                android:tag="coui_text_secondary"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
                 android:text="当前未登录"/>
             <TextView
                 android:id="@+id/tvQuota"
-                style="@style/Elder.Text"
+                style="@style/Elder.Text.Note"
                 android:tag="coui_neutral_pill"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/elder_gap_s"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/bg_elder_neutral"
+                android:paddingLeft="12dp"
+                android:paddingRight="12dp"
+                android:paddingTop="10dp"
+                android:paddingBottom="10dp"
                 android:text="额度：--"/>
 
             <Button
@@ -86,60 +197,95 @@
                 android:tag="coui_btn_primary"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/elder_gap"
-                android:drawableStart="@drawable/ic_elder_person"
-                android:text="登录 / 换个账号"/>
-            <Button
-                android:id="@+id/btnBuy"
-                style="@style/Elder.Button.Secondary"
-                android:tag="coui_btn_secondary"
+                android:layout_marginTop="12dp"
+                android:text="登录 / 切换账号"/>
+            <LinearLayout
+                android:orientation="horizontal"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="充值"/>
-            <Button
-                android:id="@+id/btnRefreshQuota"
-                style="@style/Elder.Button.Secondary"
-                android:tag="coui_btn_secondary"
+                android:layout_marginTop="8dp">
+                <Button
+                    android:id="@+id/btnBuy"
+                    style="@style/Elder.Button.Secondary"
+                    android:tag="coui_btn_secondary"
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="0dp"
+                    android:text="充值"/>
+                <Button
+                    android:id="@+id/btnRefreshQuota"
+                    style="@style/Elder.Button.Secondary"
+                    android:tag="coui_btn_secondary"
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="0dp"
+                    android:layout_marginLeft="8dp"
+                    android:text="刷新额度"/>
+            </LinearLayout>
+
+            <View
+                android:tag="coui_divider"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="刷新额度"/>
+                android:layout_height="0.5dp"
+                android:layout_marginTop="14dp"
+                android:background="@color/elder_divider"/>
 
             <!-- 兑换码 -->
             <TextView
                 style="@style/Elder.Text.Label"
+                android:tag="coui_text_secondary"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="有兑换码？填在这里："/>
-            <EditText
-                android:id="@+id/etRedeem"
-                style="@style/Elder.Input"
+                android:text="兑换码"/>
+            <LinearLayout
+                android:orientation="horizontal"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:hint="兑换码"
-                android:singleLine="true"
-                android:inputType="textVisiblePassword"/>
-            <Button
-                android:id="@+id/btnRedeem"
-                style="@style/Elder.Button.Secondary"
-                android:tag="coui_btn_secondary"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="兑换"/>
+                android:layout_marginTop="6dp"
+                android:gravity="center_vertical">
+                <EditText
+                    android:id="@+id/etRedeem"
+                    style="@style/Elder.Input"
+                    android:layout_width="0dp"
+                    android:layout_weight="1"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="0dp"
+                    android:hint="输入兑换码"
+                    android:singleLine="true"
+                    android:inputType="textVisiblePassword"/>
+                <Button
+                    android:id="@+id/btnRedeem"
+                    style="@style/Elder.Button.Secondary"
+                    android:tag="coui_btn_secondary"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="0dp"
+                    android:layout_marginLeft="8dp"
+                    android:text="兑换"/>
+            </LinearLayout>
 
             <!-- 同账号设备列表 -->
             <TextView
                 style="@style/Elder.Text.Label"
+                android:tag="coui_text_secondary"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="这个账号登录过的设备（可多台共用额度）"/>
+                android:text="已登录设备（共用额度）"/>
             <TextView
                 android:id="@+id/tvDevices"
-                style="@style/Elder.Text"
+                style="@style/Elder.Text.Note"
                 android:tag="coui_neutral_pill"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/elder_gap_s"
-                android:text="登录后点「刷新额度」查看"/>
+                android:layout_marginTop="6dp"
+                android:background="@drawable/bg_elder_card_inner"
+                android:paddingLeft="12dp"
+                android:paddingRight="12dp"
+                android:paddingTop="10dp"
+                android:paddingBottom="10dp"
+                android:text="登录后点击「刷新额度」查看"/>
 
             <Button
                 android:id="@+id/btnLogout"
@@ -147,36 +293,50 @@
                 android:tag="coui_btn_danger"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/elder_gap"
+                android:layout_marginTop="12dp"
                 android:text="退出登录"/>
         </LinearLayout>
 
-        <!-- ===== 二、让小帮手正常工作（原「保活与后台运行」） ===== -->
+        <!-- ===== 三、权限与保活 ===== -->
+        <TextView
+            style="@style/Elder.Text.GroupTitle"
+            android:tag="coui_text_secondary"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="权限与保活"/>
         <LinearLayout
             style="@style/Elder.Card"
-                android:tag="coui_card"
+            android:tag="coui_card"
+            android:layout_marginTop="2dp"
             android:layout_width="match_parent"
             android:layout_height="wrap_content">
             <TextView
+                android:id="@+id/tvKeepAliveHead"
                 style="@style/Elder.Text.Section"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:id="@+id/tvKeepAliveHead"
-                android:text="让小帮手正常工作"/>
+                android:gravity="center_vertical"
+                android:drawablePadding="10dp"
+                android:text="系统权限与后台运行"/>
             <TextView
                 style="@style/Elder.Text.Note"
                 android:tag="coui_text_secondary"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/elder_gap_s"
-                android:text="如果小帮手经常「没反应」或者「自己关掉」，按顺序点下面三个按钮，在弹出的系统页面里打开对应开关。"/>
+                android:layout_marginTop="4dp"
+                android:text="按顺序在系统设置中开启以下权限，避免后台被系统冻结。"/>
             <TextView
                 android:id="@+id/tvKeepAlive"
-                style="@style/Elder.Text"
+                style="@style/Elder.Text.Note"
                 android:tag="coui_neutral_pill"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/elder_gap_s"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/bg_elder_card_inner"
+                android:paddingLeft="12dp"
+                android:paddingRight="12dp"
+                android:paddingTop="10dp"
+                android:paddingBottom="10dp"
                 android:text="自检中…"/>
             <Button
                 android:id="@+id/btnA11y"
@@ -184,129 +344,56 @@
                 android:tag="coui_btn_primary"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/elder_gap"
-                android:text="① 打开无障碍开关"/>
-            <Button
-                android:id="@+id/btnAutoStart"
-                style="@style/Elder.Button.Secondary"
-                android:tag="coui_btn_secondary"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="② 允许自动启动"/>
-            <Button
-                android:id="@+id/btnBatteryIgnore"
-                style="@style/Elder.Button.Secondary"
-                android:tag="coui_btn_secondary"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="③ 允许后台运行（电池不限制）"/>
-        </LinearLayout>
-
-        <!-- ===== COUI 17 外观与主题：浅色 / OLED 纯黑深色 / 跟随系统 + 8 套主题色 ===== -->
-        <LinearLayout
-            style="@style/Elder.Card"
-            android:tag="coui_card"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content">
-            <TextView
-                android:id="@+id/tvAppearanceHead"
-                style="@style/Elder.Text.Section"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="外观与主题"/>
-            <TextView
-                style="@style/Elder.Text.Note"
-                android:tag="coui_text_secondary"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/elder_gap_s"
-                android:text="浅色 / 纯黑深色 / 跟随系统，8 套主题色。大字与功能入口保持不变。"/>
+                android:layout_marginTop="12dp"
+                android:text="① 打开无障碍服务"/>
             <LinearLayout
-                android:id="@+id/segModeTrack"
                 android:orientation="horizontal"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/elder_gap"
-                android:baselineAligned="false">
+                android:layout_marginTop="8dp">
                 <Button
-                    android:id="@+id/btnModeLight"
-                    style="@style/Elder.Button"
+                    android:id="@+id/btnAutoStart"
+                    style="@style/Elder.Button.Secondary"
+                    android:tag="coui_btn_secondary"
                     android:layout_width="0dp"
-                    android:layout_height="wrap_content"
                     android:layout_weight="1"
+                    android:layout_height="wrap_content"
                     android:layout_marginTop="0dp"
-                    android:tag="coui_text_keep"
-                    android:text="浅色"/>
+                    android:textSize="@dimen/coui_text_seg"
+                    android:text="② 允许自启动"/>
                 <Button
-                    android:id="@+id/btnModeDark"
-                    style="@style/Elder.Button"
+                    android:id="@+id/btnBatteryIgnore"
+                    style="@style/Elder.Button.Secondary"
+                    android:tag="coui_btn_secondary"
                     android:layout_width="0dp"
-                    android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:layout_marginTop="0dp"
-                    android:tag="coui_text_keep"
-                    android:text="深色"/>
-                <Button
-                    android:id="@+id/btnModeSystem"
-                    style="@style/Elder.Button"
-                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
                     android:layout_marginTop="0dp"
-                    android:tag="coui_text_keep"
-                    android:text="跟随系统"/>
+                    android:layout_marginLeft="8dp"
+                    android:textSize="@dimen/coui_text_seg"
+                    android:text="③ 电池不限制"/>
             </LinearLayout>
-            <TextView
-                style="@style/Elder.Text.Label"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="主题色（ColorOS 17 八色）"/>
-            <LinearLayout
-                android:id="@+id/couiPaletteContainer"
-                android:orientation="vertical"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/elder_gap"/>
         </LinearLayout>
 
         <!-- ===== 高级设置开关 ===== -->
-        <!-- 与主页入口块同一套结构（Elder.Tile）：可点容器 + 图标 + 标题 / 说明 -->
-        <LinearLayout
-            android:id="@+id/btnAdvanced"
-            style="@style/Elder.Tile"
+        <TextView
+            style="@style/Elder.Text.GroupTitle"
+            android:tag="coui_text_secondary"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/elder_gap"
-            android:contentDescription="高级设置。一般不用改，可以请家人帮忙">
-            <ImageView
-                style="@style/Elder.Tile.Icon"
-                android:src="@drawable/ic_elder_tune"/>
-            <LinearLayout
-                android:orientation="vertical"
-                android:layout_width="0dp"
-                android:layout_weight="1"
-                android:layout_height="wrap_content">
-                <TextView
-                    android:id="@+id/tvAdvancedTitle"
-                    style="@style/Elder.Tile.Title"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:importantForAccessibility="no"
-                    android:text="高级设置（点开）"/>
-                <TextView
-                    style="@style/Elder.Tile.Desc"
-                    android:tag="coui_text_secondary"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:importantForAccessibility="no"
-                    android:text="一般不用改，可以请家人帮忙"/>
-            </LinearLayout>
-            <ImageView
-                android:id="@+id/ivAdvancedChevron"
-                android:layout_width="24dp"
-                android:layout_height="24dp"
-                android:layout_marginStart="8dp"
-                android:importantForAccessibility="no"/>
+            android:text="更多设置"/>
+        <LinearLayout
+            style="@style/Elder.Card.Group"
+            android:tag="coui_card"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+            <Button
+                android:id="@+id/btnAdvanced"
+                style="@style/Elder.Button.Tile"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:drawableStart="@drawable/ic_elder_tune"
+                android:text="高级设置\n模型接口、语音、屏幕适配与同步"/>
         </LinearLayout>
 
         <LinearLayout
@@ -316,20 +403,26 @@
             android:layout_height="wrap_content"
             android:visibility="gone">
 
-            <!-- ===== 三、模型与 API 配置（原主页配置面板整体迁入） ===== -->
+            <!-- ===== 四、模型与 API 配置 ===== -->
+            <TextView
+                style="@style/Elder.Text.GroupTitle"
+                android:tag="coui_text_secondary"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="模型与 API 配置"/>
             <LinearLayout
                 style="@style/Elder.Card"
                 android:tag="coui_card"
+                android:layout_marginTop="2dp"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content">
                 <TextView
                     style="@style/Elder.Text.Section"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:id="@+id/tvModelHead"
-                android:text="模型与 API 配置"/>
+                    android:text="模型与接口"/>
 
-                <TextView style="@style/Elder.Text.Label" android:layout_width="match_parent"
+                <TextView style="@style/Elder.Text.Label" android:tag="coui_text_secondary" android:layout_width="match_parent"
                     android:layout_height="wrap_content" android:text="服务地址（Base URL）"/>
                 <EditText
                     android:id="@+id/etBase"
@@ -340,7 +433,7 @@
                     android:singleLine="true"
                     android:inputType="textUri"/>
 
-                <TextView style="@style/Elder.Text.Label" android:layout_width="match_parent"
+                <TextView style="@style/Elder.Text.Label" android:tag="coui_text_secondary" android:layout_width="match_parent"
                     android:layout_height="wrap_content" android:text="密钥（API Key）"/>
                 <EditText
                     android:id="@+id/etKey"
@@ -351,14 +444,14 @@
                     android:hint="API Key"
                     android:singleLine="true"/>
 
-                <TextView style="@style/Elder.Text.Label" android:layout_width="match_parent"
+                <TextView style="@style/Elder.Text.Label" android:tag="coui_text_secondary" android:layout_width="match_parent"
                     android:layout_height="wrap_content" android:text="主模型"/>
                 <EditText
                     android:id="@+id/etModel"
                     style="@style/Elder.Input"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:hint="视觉主模型（默认 qwen3.5-omni-plus）"
+                    android:hint="视觉主模型（默认 deepseek-flash）"
                     android:singleLine="true"/>
 
                 <Switch
@@ -366,8 +459,8 @@
                     style="@style/Elder.Switch"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="@dimen/elder_gap"
-                    android:text="单模型模式（省钱：所有请求只用一个模型）"/>
+                    android:layout_marginTop="10dp"
+                    android:text="单模型模式（仅使用单一模型）"/>
                 <TextView
                     android:id="@+id/tvSingleModelHint"
                     style="@style/Elder.Text.Note"
@@ -376,14 +469,14 @@
                     android:layout_height="wrap_content"
                     android:text=""/>
 
-                <TextView style="@style/Elder.Text.Label" android:layout_width="match_parent"
+                <TextView style="@style/Elder.Text.Label" android:tag="coui_text_secondary" android:layout_width="match_parent"
                     android:layout_height="wrap_content" android:text="语音转文字"/>
                 <EditText
                     android:id="@+id/etAsr"
                     style="@style/Elder.Input"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:hint="指定远端语音模型（如 glm-asr-2512；本地模式忽略）"
+                    android:hint="远端语音模型（如 glm-asr-2512；本地模式忽略）"
                     android:singleLine="true"/>
                 <EditText
                     android:id="@+id/etAsrBase"
@@ -398,7 +491,7 @@
                     style="@style/Elder.Input"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:hint="独立语音密钥（留空不发鉴权，不使用主密钥）"
+                    android:hint="独立语音密钥（留空不发鉴权）"
                     android:singleLine="true"
                     android:inputType="textPassword"/>
                 <TextView
@@ -407,34 +500,34 @@
                     android:tag="coui_text_secondary"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="@dimen/elder_gap_s"
-                    android:text="语音模式：端点留空仅本地离线；填写端点仅请求该服务一次，失败不切换。"/>
+                    android:layout_marginTop="6dp"
+                    android:text="语音模式：端点留空走本地离线；填写端点仅请求该服务。"/>
                 <Button
                     android:id="@+id/btnAsrTest"
                     style="@style/Elder.Button.Secondary"
-                android:tag="coui_btn_secondary"
+                    android:tag="coui_btn_secondary"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:text="测试语音转写链路"/>
 
-                <TextView style="@style/Elder.Text.Label" android:layout_width="match_parent"
+                <TextView style="@style/Elder.Text.Label" android:tag="coui_text_secondary" android:layout_width="match_parent"
                     android:layout_height="wrap_content" android:text="语义规划模型"/>
                 <EditText
                     android:id="@+id/etPlanner"
                     style="@style/Elder.Input"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:hint="语义规划模型（默认 qwen3.5-flash，留空=关闭规划）"
+                    android:hint="留空则关闭规划"
                     android:singleLine="true"/>
 
-                <TextView style="@style/Elder.Text.Label" android:layout_width="match_parent"
-                    android:layout_height="wrap_content" android:text="最多操作几步"/>
+                <TextView style="@style/Elder.Text.Label" android:tag="coui_text_secondary" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:text="最大操作步数"/>
                 <EditText
                     android:id="@+id/etMaxSteps"
                     style="@style/Elder.Input"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:hint="最大步数（默认 50）"
+                    android:hint="默认 50"
                     android:singleLine="true"
                     android:inputType="number"/>
 
@@ -443,104 +536,146 @@
                     style="@style/Elder.Switch"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="@dimen/elder_gap"
+                    android:layout_marginTop="10dp"
                     android:text="纯视觉模式（全流程截图感知）"/>
 
                 <Button
                     android:id="@+id/btnSave"
                     style="@style/Elder.Button.Primary"
-                android:tag="coui_btn_primary"
+                    android:tag="coui_btn_primary"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="@dimen/elder_gap"
+                    android:layout_marginTop="12dp"
                     android:text="保存配置"/>
             </LinearLayout>
 
-            <!-- ===== 四、Token 统计 ===== -->
+            <!-- ===== 五、Token 统计 ===== -->
+            <TextView
+                style="@style/Elder.Text.GroupTitle"
+                android:tag="coui_text_secondary"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="用量统计"/>
             <LinearLayout
                 style="@style/Elder.Card"
                 android:tag="coui_card"
+                android:layout_marginTop="2dp"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content">
                 <TextView
+                    android:id="@+id/tvTokenHead"
                     style="@style/Elder.Text.Section"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:id="@+id/tvTokenHead"
-                android:text="累计消耗 Token"/>
-            <TextView
-                android:id="@+id/tvTokens"
-                style="@style/Elder.Text"
-                android:tag="coui_neutral_pill"
+                    android:gravity="center_vertical"
+                    android:drawablePadding="10dp"
+                    android:text="累计消耗 Token"/>
+                <TextView
+                    android:id="@+id/tvTokens"
+                    style="@style/Elder.Text.Note"
+                    android:tag="coui_neutral_pill"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="@dimen/elder_gap_s"
+                    android:layout_marginTop="8dp"
+                    android:background="@drawable/bg_elder_card_inner"
+                    android:paddingLeft="12dp"
+                    android:paddingRight="12dp"
+                    android:paddingTop="10dp"
+                    android:paddingBottom="10dp"
                     android:text="总计: 0 | 输入: 0 | 输出: 0"/>
                 <Button
                     android:id="@+id/btnResetTokens"
                     style="@style/Elder.Button.Secondary"
-                android:tag="coui_btn_secondary"
+                    android:tag="coui_btn_secondary"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="重置"/>
+                    android:text="重置统计"/>
             </LinearLayout>
 
-            <!-- ===== 五、设备形态（异形屏适配） ===== -->
-            <LinearLayout
-                style="@style/Elder.Card"
-                android:tag="coui_card"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content">
-                <TextView
-                    style="@style/Elder.Text.Section"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:id="@+id/tvDisplayHead"
-                android:text="设备形态（挖孔/曲面/系统栏）"/>
+            <!-- ===== 六、设备形态（异形屏适配） ===== -->
             <TextView
-                android:id="@+id/tvDisplay"
-                style="@style/Elder.Text.Note"
+                style="@style/Elder.Text.GroupTitle"
                 android:tag="coui_text_secondary"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="@dimen/elder_gap_s"
-                    android:text="无障碍服务未连接，无法采集"/>
-                <Button
-                    android:id="@+id/btnDisplayCalib"
-                    style="@style/Elder.Button.Secondary"
-                android:tag="coui_btn_secondary"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="坐标校准"/>
-                <Button
-                    android:id="@+id/btnDisplayRefresh"
-                    style="@style/Elder.Button.Secondary"
-                android:tag="coui_btn_secondary"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="重新采集"/>
-            </LinearLayout>
-
-            <!-- ===== 六、信息同步 ===== -->
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="屏幕与坐标适配"/>
             <LinearLayout
                 style="@style/Elder.Card"
                 android:tag="coui_card"
+                android:layout_marginTop="2dp"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content">
                 <TextView
+                    android:id="@+id/tvDisplayHead"
                     style="@style/Elder.Text.Section"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:id="@+id/tvSyncHead"
-                android:text="信息同步（agentlite-server）"/>
+                    android:gravity="center_vertical"
+                    android:drawablePadding="10dp"
+                    android:text="设备形态（挖孔/曲面/系统栏）"/>
+                <TextView
+                    android:id="@+id/tvDisplay"
+                    style="@style/Elder.Text.Note"
+                    android:tag="coui_text_secondary"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:text="无障碍服务未连接，无法采集"/>
+                <LinearLayout
+                    android:orientation="horizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp">
+                    <Button
+                        android:id="@+id/btnDisplayCalib"
+                        style="@style/Elder.Button.Secondary"
+                        android:tag="coui_btn_secondary"
+                        android:layout_width="0dp"
+                        android:layout_weight="1"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="0dp"
+                        android:text="坐标校准"/>
+                    <Button
+                        android:id="@+id/btnDisplayRefresh"
+                        style="@style/Elder.Button.Secondary"
+                        android:tag="coui_btn_secondary"
+                        android:layout_width="0dp"
+                        android:layout_weight="1"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="0dp"
+                        android:layout_marginLeft="8dp"
+                        android:text="重新采集"/>
+                </LinearLayout>
+            </LinearLayout>
 
-                <!-- 守则 S-4：同步必须默认关闭且显式 opt-in -->
+            <!-- ===== 七、信息同步 ===== -->
+            <TextView
+                style="@style/Elder.Text.GroupTitle"
+                android:tag="coui_text_secondary"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="跨设备同步"/>
+            <LinearLayout
+                style="@style/Elder.Card"
+                android:tag="coui_card"
+                android:layout_marginTop="2dp"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content">
+                <TextView
+                    android:id="@+id/tvSyncHead"
+                    style="@style/Elder.Text.Section"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:drawablePadding="10dp"
+                    android:text="信息同步（agentlite-server）"/>
+
                 <Switch
                     android:id="@+id/swSync"
                     style="@style/Elder.Switch"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="@dimen/elder_gap"
+                    android:layout_marginTop="10dp"
                     android:text="允许上传本机历史与记忆"/>
                 <TextView
                     android:id="@+id/tvSyncHint"
@@ -548,16 +683,21 @@
                     android:tag="coui_text_secondary"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="关闭后只存本机，不上传服务器"/>
+                    android:text="关闭后仅存本机，不上传服务器"/>
                 <TextView
                     android:id="@+id/tvSyncStatus"
-                    style="@style/Elder.Text"
+                    style="@style/Elder.Text.Note"
                     android:tag="coui_neutral_pill"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="@dimen/elder_gap_s"
+                    android:layout_marginTop="8dp"
+                    android:background="@drawable/bg_elder_card_inner"
+                    android:paddingLeft="12dp"
+                    android:paddingRight="12dp"
+                    android:paddingTop="10dp"
+                    android:paddingBottom="10dp"
                     android:text="尚未同步"/>
-                <TextView style="@style/Elder.Text.Label" android:layout_width="match_parent"
+                <TextView style="@style/Elder.Text.Label" android:tag="coui_text_secondary" android:layout_width="match_parent"
                     android:layout_height="wrap_content" android:text="同步服务器地址"/>
                 <EditText
                     android:id="@+id/etSyncServer"
@@ -570,25 +710,46 @@
                 <Button
                     android:id="@+id/btnSyncSave"
                     style="@style/Elder.Button.Secondary"
-                android:tag="coui_btn_secondary"
+                    android:tag="coui_btn_secondary"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:text="保存地址"/>
-                <Button
-                    android:id="@+id/btnSyncNow"
-                    style="@style/Elder.Button.Secondary"
-                android:tag="coui_btn_secondary"
+                <LinearLayout
+                    android:orientation="horizontal"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="立即同步"/>
-                <Button
-                    android:id="@+id/btnLanRendezvous"
-                    style="@style/Elder.Button.Secondary"
-                android:tag="coui_btn_secondary"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="局域网会合"/>
+                    android:layout_marginTop="8dp">
+                    <Button
+                        android:id="@+id/btnSyncNow"
+                        style="@style/Elder.Button.Secondary"
+                        android:tag="coui_btn_secondary"
+                        android:layout_width="0dp"
+                        android:layout_weight="1"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="0dp"
+                        android:text="立即同步"/>
+                    <Button
+                        android:id="@+id/btnLanRendezvous"
+                        style="@style/Elder.Button.Secondary"
+                        android:tag="coui_btn_secondary"
+                        android:layout_width="0dp"
+                        android:layout_weight="1"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="0dp"
+                        android:layout_marginLeft="8dp"
+                        android:text="局域网会合"/>
+                </LinearLayout>
             </LinearLayout>
         </LinearLayout>
     </LinearLayout>
 </ScrollView>
+
+<!-- 顶部状态栏渐进柔隐层 -->
+<View
+    android:id="@+id/couiSettingsTopFade"
+    android:layout_width="match_parent"
+    android:layout_height="56dp"
+    android:layout_gravity="top"
+    android:clickable="false"
+    android:focusable="false"/>
+</FrameLayout>

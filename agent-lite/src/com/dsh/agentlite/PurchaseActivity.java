@@ -3,7 +3,6 @@
 package com.dsh.agentlite;
 
 import android.animation.TimeInterpolator;
-import android.app.Activity;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
@@ -19,12 +18,17 @@ import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import java.util.ArrayList;
-import java.util.List;
+import androidx.activity.ComponentActivity;
 
 import com.dsh.agentlite.coui.CouiPressFeedback;
 import com.dsh.agentlite.coui.CouiSpecs;
 import com.dsh.agentlite.coui.CouiThemeEngine;
+import com.dsh.agentlite.ui.AgentCouiHost;
+import com.dsh.agentlite.ui.AgentPurchaseCallbacks;
+import com.dsh.agentlite.ui.AgentPurchaseUiState;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * 充值页：跳 DeepSeek 官方充值 → 控制台创建 API Key → 回本页粘贴校验。
@@ -46,7 +50,7 @@ import com.dsh.agentlite.coui.CouiThemeEngine;
  * <p>原来的兑换码/下单/订单记录 UI 已按决策移除（`PURCHASE_REDIRECT_DESIGN` §1 决策 4：
  * 本地隐藏充值 API；服务端那套代码保留，另一条模式仍可用）。
  */
-public final class PurchaseActivity extends Activity {
+public final class PurchaseActivity extends ComponentActivity {
 
     /**
      * 默认充值对象：**DeepSeek 开放平台**（2026-09-15 用户决策，替换原百炼链路）。
@@ -84,6 +88,7 @@ public final class PurchaseActivity extends Activity {
 
     private Prefs prefs;
     private AkStore akStore;
+    private AgentPurchaseUiState couiPurchase;
 
     /** 进入官方购买页前的 Key 快照；非空表示"正等用户回来自查"。 */
     private PurchaseFlow.Snapshot pendingSnapshot;
@@ -96,10 +101,33 @@ public final class PurchaseActivity extends Activity {
         if (ElderUi.enabled(this) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             getWindow().setDecorFitsSystemWindows(false);
         }
-        ElderUi.applyTheme(this);   // 手机：COUI 17 浅色/OLED 深色大字主题（须在 setContentView 之前）
-        setContentView(R.layout.activity_purchase);
+        ElderUi.applyTheme(this);   // 手机：COUI 17 浅色/OLED 深色主题
         prefs = new Prefs(this);
         akStore = new AkStore(this);
+
+        if (!UiForm.isWatch(this)) {
+            couiPurchase = new AgentPurchaseUiState();
+            couiPurchase.setThemeMode(CouiThemeEngine.themeMode(this));
+            couiPurchase.setPaletteId(prefs.couiPaletteId());
+            AgentCouiHost.mountPurchase(this, couiPurchase, new AgentPurchaseCallbacks() {
+                @Override public void onBack() { finish(); }
+                @Override public void onSaveOrClearKey() { onSecondaryAction(); }
+                @Override public void onSingleModelChanged(boolean enabled) {
+                    prefs.setSingleModelMode(enabled);
+                    renderAkSection();
+                    showOrderArea();
+                    toast(enabled ? "已开启单模型模式" : "已关闭单模型模式");
+                }
+                @Override public void onOpenBuyPage() { openOfficialBuyPage(); }
+                @Override public void onOpenKeysPage() { launchKeysUrl(); }
+            });
+            renderAkSection();
+            showOrderArea();
+            refreshQuota();
+            return;
+        }
+
+        setContentView(R.layout.activity_purchase);
 
         if (UiForm.isWatch(this)) {
             int edge = UiForm.watchEdgePx(this);
@@ -237,21 +265,14 @@ public final class PurchaseActivity extends Activity {
 
         Button buy = new Button(this);
         buy.setText("去官方页面购买");
-        buy.setAllCaps(false);   // 平台主题默认把按钮文字转全大写（真机实测「保存 ACCESSKEY」）
-        textSize(buy, R.dimen.elder_text_body);
+        buy.setAllCaps(false);
+        textSize(buy, R.dimen.coui_text_seg);
         buy.setTypeface(null, android.graphics.Typeface.BOLD);
         buy.setStateListAnimator(null);
         buy.setMinWidth(0);
-        // 适老化：按钮至少 64dp 高、允许换行（系统字体放大后不被截成「去官方页…」）
         buy.setMinHeight(dimen(R.dimen.elder_touch));
         buy.setOnClickListener(v -> openOfficialBuyPage());
-        if (ElderUi.enabled(this)) {
-            CouiThemeEngine.styleSecondaryButton(buy, this, dark, palette);
-        } else {
-            buy.setBackgroundResource(R.drawable.btn_elder_secondary);
-            buy.setTextColor(getColor(R.color.elder_primary));
-            pressFeedback(buy);
-        }
+        CouiThemeEngine.styleSecondaryButton(buy, this, dark, palette);
         card.addView(buy);
         return card;
     }
@@ -262,17 +283,13 @@ public final class PurchaseActivity extends Activity {
      * <p>用 COUI 16dp 超椭圆内嵌软灰瓷砖与外层 24dp 卡片分层。
      */
     private LinearLayout card() {
+        boolean dark = ElderUi.enabled(this) && CouiThemeEngine.isDark(this);
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         int padH = dimen(R.dimen.elder_card_padding);
         int padV = dimen(R.dimen.elder_gap);
         card.setPadding(padH, padV, padH, padV);
-        boolean dark = ElderUi.enabled(this) && CouiThemeEngine.isDark(this);
-        if (ElderUi.enabled(this)) {
-            CouiThemeEngine.styleInnerTile(card, this, dark);
-        } else {
-            card.setBackgroundResource(R.drawable.bg_elder_card_inner);
-        }
+        CouiThemeEngine.styleInnerTile(card, this, dark);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         lp.bottomMargin = dimen(R.dimen.elder_gap_s);
@@ -285,9 +302,18 @@ public final class PurchaseActivity extends Activity {
     // ------------------------------------------------------------------
 
     private void renderAkSection() {
-        swSingleModel.setChecked(prefs.singleModelMode());
         String saved = prefs.apiKey();
         boolean hasKey = saved != null && !saved.isEmpty();
+        if (couiPurchase != null) {
+            couiPurchase.setSingleModel(prefs.singleModelMode());
+            couiPurchase.setHasKey(hasKey);
+            couiPurchase.setKeyLabel(hasKey
+                    ? "已配置 DeepSeek API Key：" + maskAkId(saved) + "（仅存本机，Keystore 加密）"
+                    : "DeepSeek API Key（仅存本机，Keystore 加密）");
+            couiPurchase.setKeyInput(hasKey ? maskAkId(saved) : "");
+            return;
+        }
+        swSingleModel.setChecked(prefs.singleModelMode());
         tvAkLabel.setText(hasKey
                 ? "已配置 DeepSeek API Key：" + maskAkId(saved) + "（仅存本机，Keystore 加密）"
                 : "DeepSeek API Key（仅存本机，Keystore 加密）");
@@ -319,17 +345,19 @@ public final class PurchaseActivity extends Activity {
             msg("已清除本机保存的 API Key，未切换额度来源；可在设置中重新选择。", false);
             return;
         }
-        final String key = etAkId.getText().toString().trim();
+        final String key = (couiPurchase != null ? couiPurchase.getKeyInput() : etAkId.getText().toString()).trim();
         if (key.isEmpty()) {
             msg("请先粘贴 DeepSeek API Key（在「API Keys」页面创建后复制）", true);
             return;
         }
         busy = true;
+        if (couiPurchase != null) couiPurchase.setBusy(true);
         msg("正在校验这把 Key…", false);
         new Thread(() -> {
             String err = validateKey(DS_BASE_URL, key, DS_MODEL);
             runOnUiThread(() -> {
                 busy = false;
+                if (couiPurchase != null) couiPurchase.setBusy(false);
                 if (err != null) {
                     msg("这把 Key 不可用：" + err + "\n请确认它来自 DeepSeek 控制台且账号有余额。", true);
                     return;
@@ -340,6 +368,7 @@ public final class PurchaseActivity extends Activity {
                 prefs.sp.edit().putString("base_url", DS_BASE_URL)
                         .putString("model", DS_MODEL).apply();
                 renderAkSection();
+                showOrderArea();
                 msg("已保存并验证可用：之后任务会用你自己的 DeepSeek 额度。", false);
                 toast("API Key 已启用");
             });
@@ -435,7 +464,12 @@ public final class PurchaseActivity extends Activity {
     // ------------------------------------------------------------------
 
     private void showOrderArea() {
-        tvCurrentOrder.setText("当前使用的 API Key：" + describeCurrentKey());
+        String txt = "当前使用的 API Key：" + describeCurrentKey();
+        if (couiPurchase != null) {
+            couiPurchase.setCurrentKeyDesc(txt);
+            return;
+        }
+        tvCurrentOrder.setText(txt);
     }
 
     private String describeCurrentKey() {
@@ -445,15 +479,28 @@ public final class PurchaseActivity extends Activity {
     }
 
     private void refreshQuota() {
+        String txt;
         if (!prefs.loggedIn()) {
-            tvQuota.setText("未登录 —— 官方购买模式不依赖账号登录");
+            txt = "未登录 —— 官方购买模式不依赖账号登录";
+        } else {
+            long left = Math.max(0, prefs.accountQuota());
+            txt = "我方额度：" + left + " units（官方购买模式下不使用）";
+        }
+        if (couiPurchase != null) {
+            couiPurchase.setThemeMode(CouiThemeEngine.themeMode(this));
+            couiPurchase.setPaletteId(prefs.couiPaletteId());
+            couiPurchase.setQuotaText(txt);
             return;
         }
-        long left = Math.max(0, prefs.accountQuota());
-        tvQuota.setText("我方额度：" + left + " units（官方购买模式下不使用）");
+        tvQuota.setText(txt);
     }
 
     private void msg(String text, boolean error) {
+        if (couiPurchase != null) {
+            couiPurchase.setMessage(text);
+            couiPurchase.setMessageError(error);
+            return;
+        }
         boolean dark = ElderUi.enabled(this) && CouiThemeEngine.isDark(this);
         tvMsg.setText(text);
         tvMsg.setTextColor(error ? CouiThemeEngine.errText(dark)

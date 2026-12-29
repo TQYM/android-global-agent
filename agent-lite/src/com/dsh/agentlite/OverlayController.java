@@ -81,14 +81,14 @@ public class OverlayController {
                 svc.getResources().getDisplayMetrics());
     }
 
-    /** 字号：手机放大约 1.4 倍且不低于 18sp（胶囊等纯展示文字由调用方单独取值）。 */
+    /** 字号：手机采用 COUI 17 正常比例（与手表一致，不再 1.4x 放大）。 */
     private float ts(float base) {
-        return roomy ? Math.max(18f, Math.round(base * 1.4f)) : base;
+        return base;
     }
 
-    /** 可点控件高度：手机不低于 60dp（适老化规范触控区 ≥ 60×60dp）。 */
+    /** 可点控件高度：手机遵循 COUI 17 标准 44dp 最小触控高度。 */
     private int th(int baseDp) {
-        return dp(roomy ? Math.max(baseDp, 60) : baseDp);
+        return dp(roomy ? Math.max(baseDp, 44) : baseDp);
     }
 
     /** 构造底部沉浸窗口参数 */
@@ -243,7 +243,7 @@ public class OverlayController {
     public void showTakeover(String scenario) {
         ui.post(() -> {
             LinearLayout box = cardShell();
-            box.addView(cardHead(roomy ? CouiThemeEngine.dangerText(CouiThemeEngine.isDark(svc)) : 0xFFF85149, "!", "请手动操作"));
+            box.addView(cardHead(0xFFF85149, "!", "请手动操作"));
             box.addView(cardText(scenario + "。完成后点击下方按钮，把主动权交还 AI。"));
             box.addView(monetButton("我已完成，交还 AI", v -> {
                 AgentEngine.get(svc).requestResume();
@@ -255,17 +255,17 @@ public class OverlayController {
     /** 事前授权卡片：单次允许（主）/ 始终允许（次）/ 拒绝（文本）三选项。 */
     public void showAuth(String appLabel) {
         ui.post(() -> {
-            LinearLayout box = cardShell();
             boolean dark = roomy && CouiThemeEngine.isDark(svc);
             CouiSpecs.PaletteSpec palette = CouiThemeEngine.palette(svc);
+            LinearLayout box = cardShell();
             box.addView(cardHead(roomy ? palette.primary(dark) : MonetColors.primary(svc), "A", "授权请求"));
             box.addView(cardText("AI 助手想要操作「" + appLabel
                     + "」。\n「始终允许」后同类操作不再打断（可随时在主界面「授权」中撤回）。"));
             box.addView(monetButton("单次允许", v -> AgentEngine.get(svc).submitAuth(0)));
             Button always = new Button(svc);
             always.setText("始终允许");
-            always.setTextSize(ts(15));
             always.setAllCaps(false);
+            always.setTextSize(ts(15));
             always.setStateListAnimator(null);
             if (roomy) {
                 always.setTypeface(null, android.graphics.Typeface.BOLD);
@@ -278,8 +278,8 @@ public class OverlayController {
             always.setOnClickListener(v -> AgentEngine.get(svc).submitAuth(1));
             Button deny = new Button(svc);
             deny.setText("拒绝");
-            deny.setTextSize(ts(15));
             deny.setAllCaps(false);
+            deny.setTextSize(ts(15));
             deny.setTextColor(roomy ? CouiThemeEngine.textSecondary(dark) : 0xFF8B93A3);
             deny.setBackground(null);
             if (roomy) CouiPressFeedback.attach(deny);
@@ -294,7 +294,7 @@ public class OverlayController {
             try {
                 setCapsuleDone("完成: " + summary);
                 LinearLayout box = cardShell();
-                box.addView(cardHead(roomy ? CouiThemeEngine.okText(CouiThemeEngine.isDark(svc)) : 0xFF10B981, "OK", "任务已完成"));
+                box.addView(cardHead(0xFF10B981, "OK", "任务已完成"));
                 box.addView(cardText(summary));
                 box.addView(monetButton("知道了", v -> hideCardSync()));
                 AgentEngine.staticLog("overlay: 完成卡片与灵动胶囊已就绪");
@@ -316,7 +316,7 @@ public class OverlayController {
             try {
                 setCapsuleState(true, "结果不确定");
                 LinearLayout box = cardShell();
-                box.addView(cardHead(roomy ? CouiThemeEngine.warnText(CouiThemeEngine.isDark(svc)) : 0xFFF59E0B, "?", "结果不确定"));
+                box.addView(cardHead(0xFFF59E0B, "?", "结果不确定"));
                 box.addView(cardText(note));
                 box.addView(monetButton("知道了", v -> hideCardSync()));
                 AgentEngine.staticLog("overlay: 不确定卡片已展示");
@@ -326,15 +326,9 @@ public class OverlayController {
         });
     }
 
-    /** 提问卡片的按钮布局参数：手表横排按权重分宽；手机竖排、每个占满一行。 */
+    /** 提问卡片的按钮布局参数：COUI 17 正常比例横排按权重分宽。 */
     private LinearLayout.LayoutParams askBtnLp(float weight, boolean gapAfter) {
-        if (roomy) {
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, th(42));
-            if (gapAfter) lp.bottomMargin = dp(8);
-            return lp;
-        }
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(42), weight);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, th(44), weight);
         if (gapAfter) lp.rightMargin = dp(8);
         return lp;
     }
@@ -343,10 +337,10 @@ public class OverlayController {
     public void showAsk(String question) {
         ui.post(() -> {
             try {
-                setCapsulePaused("Agent 提问中 · 等待回答");
-                LinearLayout box = cardShell();
                 boolean dark = roomy && CouiThemeEngine.isDark(svc);
                 CouiSpecs.PaletteSpec palette = CouiThemeEngine.palette(svc);
+                setCapsulePaused("Agent 提问中 · 等待回答");
+                LinearLayout box = cardShell();
                 box.addView(cardHead(roomy ? palette.primary(dark) : MonetColors.primary(svc), "?", "Agent 提问"));
                 box.addView(cardText(question));
 
@@ -354,6 +348,8 @@ public class OverlayController {
                 final EditText etAnswer = new EditText(svc);
                 etAnswer.setHint("输入回答，或直接点击下方选项…");
                 etAnswer.setTextSize(ts(14));
+                etAnswer.setPadding(dp(14), dp(10), dp(14), dp(10));
+                etAnswer.setSingleLine(true);
                 if (roomy) {
                     CouiThemeEngine.styleInput(etAnswer, svc, dark, palette);
                 } else {
@@ -361,17 +357,14 @@ public class OverlayController {
                     etAnswer.setTextColor(0xFF1B1F27);
                     etAnswer.setBackgroundResource(R.drawable.bg_input);
                 }
-                etAnswer.setPadding(dp(14), dp(10), dp(14), dp(10));
-                etAnswer.setSingleLine(true);
                 LinearLayout.LayoutParams etLp = new LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT, th(44));
                 etLp.topMargin = dp(12);
                 box.addView(etAnswer, etLp);
 
-                // 快捷操作栏（确认完成 / 是 / 否 / 提交）
+                // 快捷操作栏（确认完成 / 发送输入 / 跳过）：COUI 正常比例单行紧凑横排
                 LinearLayout btnRow = new LinearLayout(svc);
-                // 手机放大后三个按钮挤在一行会折行被裁：改为上下排列、每个占满一行
-                btnRow.setOrientation(roomy ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+                btnRow.setOrientation(LinearLayout.HORIZONTAL);
                 btnRow.setGravity(Gravity.CENTER_VERTICAL);
                 LinearLayout.LayoutParams btnRowLp = new LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -380,9 +373,9 @@ public class OverlayController {
                 // 快捷回答「已完成/好」
                 Button btnOk = new Button(svc);
                 btnOk.setText("已确认/已完成");
+                btnOk.setAllCaps(false);
                 btnOk.setTextSize(ts(13));
                 btnOk.setTypeface(null, android.graphics.Typeface.BOLD);
-                btnOk.setAllCaps(false);
                 btnOk.setStateListAnimator(null);
                 if (roomy) {
                     CouiThemeEngine.stylePrimaryButton(btnOk, svc, dark, palette);
@@ -396,8 +389,8 @@ public class OverlayController {
                 // 提交自定义输入
                 Button btnSubmit = new Button(svc);
                 btnSubmit.setText("发送输入");
-                btnSubmit.setTextSize(ts(13));
                 btnSubmit.setAllCaps(false);
+                btnSubmit.setTextSize(ts(13));
                 btnSubmit.setStateListAnimator(null);
                 if (roomy) {
                     btnSubmit.setTypeface(null, android.graphics.Typeface.BOLD);
@@ -412,8 +405,8 @@ public class OverlayController {
                 // 跳过
                 Button btnSkip = new Button(svc);
                 btnSkip.setText("跳过");
-                btnSkip.setTextSize(ts(13));
                 btnSkip.setAllCaps(false);
+                btnSkip.setTextSize(ts(13));
                 btnSkip.setTextColor(roomy ? CouiThemeEngine.textSecondary(dark) : 0xFF8B93A3);
                 btnSkip.setBackground(null);
                 if (roomy) CouiPressFeedback.attach(btnSkip);
@@ -461,7 +454,7 @@ public class OverlayController {
             try {
                 setCapsuleFail("失败: " + reason);
                 LinearLayout box = cardShell();
-                box.addView(cardHead(roomy ? CouiThemeEngine.dangerText(CouiThemeEngine.isDark(svc)) : 0xFFEF4444, "X", "任务未完成"));
+                box.addView(cardHead(0xFFEF4444, "X", "任务未完成"));
                 box.addView(cardText(reason));
                 String next = UiText.nextStep(reason);
                 if (next != null && !next.isEmpty()) box.addView(cardText("下一步：" + next));
@@ -522,39 +515,28 @@ public class OverlayController {
         LinearLayout box = new LinearLayout(svc);
         box.setOrientation(LinearLayout.HORIZONTAL);
         box.setGravity(Gravity.CENTER_VERTICAL);
-        boolean dark = roomy && CouiThemeEngine.isDark(svc);
-        CouiSpecs.PaletteSpec pal = CouiThemeEngine.palette(svc);
-        if (roomy) {
-            CouiSquircleDrawable bg = CouiSquircleDrawable.capsule()
-                    .fill(CouiThemeEngine.panelBg(dark));
-            if (dark) bg.stroke(CouiSpecs.DARK_RIM_BORDER, dp(1) * 0.75f);
-            box.setBackground(bg);
-            CouiSquircleDrawable.applyOutline(box, dp(20), CouiSpecs.DIALOG_SQUIRCLE_WEIGHT, false, true);
-        } else {
-            box.setBackgroundResource(R.drawable.capsule_bg);
-        }
+        box.setBackgroundResource(R.drawable.capsule_bg);
         box.setPadding(dp(13), dp(6), dp(13), dp(6));
         box.setMinimumWidth(dp(160));
 
         // 左侧 AI 状态呼吸点
         tvIslandDot = new TextView(svc);
         tvIslandDot.setText("●");
-        tvIslandDot.setTextSize(roomy ? 14 : 12);
-        tvIslandDot.setTextColor(roomy ? pal.accentText(dark) : MonetColors.accent(svc));
+        tvIslandDot.setTextSize(12);
+        tvIslandDot.setTextColor(MonetColors.accent(svc));
         tvIslandDot.setGravity(Gravity.CENTER);
-        box.addView(tvIslandDot, new LinearLayout.LayoutParams(dp(roomy ? 24 : 18), dp(roomy ? 24 : 18)));
+        box.addView(tvIslandDot, new LinearLayout.LayoutParams(dp(18), dp(18)));
 
         // 中间实时滚动文本
         tvCapsule = new TextView(svc);
-        tvCapsule.setTextColor(roomy ? CouiThemeEngine.textPrimary(dark) : 0xFFFFFFFF);
-        // 胶囊压在其它应用之上且会进入截图：只适度放大（13→16sp），不按卡片比例放大
-        tvCapsule.setTextSize(roomy ? 16 : 13);
+        tvCapsule.setTextColor(0xFFFFFFFF);
+        tvCapsule.setTextSize(13);
         tvCapsule.setTypeface(null, android.graphics.Typeface.BOLD);
         tvCapsule.setSingleLine(true);
         tvCapsule.setEllipsize(android.text.TextUtils.TruncateAt.MARQUEE);
         tvCapsule.setMarqueeRepeatLimit(-1);
         tvCapsule.setSelected(true);
-        tvCapsule.setMaxWidth(dp(roomy ? 260 : 220));
+        tvCapsule.setMaxWidth(dp(220));
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         tlp.leftMargin = dp(8);
@@ -565,12 +547,6 @@ public class OverlayController {
         islandSpin = new ProgressBar(svc, null, android.R.attr.progressBarStyleSmall);
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(dp(16), dp(16));
         box.addView(islandSpin, slp);
-        if (roomy) {
-            try {
-                islandSpin.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(pal.accentText(dark)));
-            } catch (Throwable ignored) {
-            }
-        }
 
         // 胶囊是纯状态展示，不接管触摸（详见 FLAGS_DISPLAY 注释）
 
@@ -590,9 +566,7 @@ public class OverlayController {
         if (tvPanelStatus != null) tvPanelStatus.setText(text);
         if (tvIslandDot != null) {
             tvIslandDot.setText("●");
-            boolean dark = roomy && CouiThemeEngine.isDark(svc);
-            tvIslandDot.setTextColor(roomy ? CouiThemeEngine.palette(svc).accentText(dark)
-                    : MonetColors.accent(svc));
+            tvIslandDot.setTextColor(MonetColors.accent(svc));
         }
         if (islandSpin != null) islandSpin.setVisibility(View.VISIBLE);
     }
@@ -602,8 +576,7 @@ public class OverlayController {
         if (tvPanelStatus != null) tvPanelStatus.setText(text);
         if (tvIslandDot != null) {
             tvIslandDot.setText("||");
-            boolean dark = roomy && CouiThemeEngine.isDark(svc);
-            tvIslandDot.setTextColor(roomy ? CouiThemeEngine.warnText(dark) : 0xFFFBBF24);
+            tvIslandDot.setTextColor(0xFFFBBF24);
         }
         if (islandSpin != null) islandSpin.setVisibility(View.GONE);
     }
@@ -613,8 +586,7 @@ public class OverlayController {
         if (tvPanelStatus != null) tvPanelStatus.setText(text);
         if (tvIslandDot != null) {
             tvIslandDot.setText("OK");
-            boolean dark = roomy && CouiThemeEngine.isDark(svc);
-            tvIslandDot.setTextColor(roomy ? CouiThemeEngine.okText(dark) : 0xFF34D399);
+            tvIslandDot.setTextColor(0xFF34D399);
         }
         if (islandSpin != null) islandSpin.setVisibility(View.GONE);
         stopDotPulse();
@@ -625,8 +597,7 @@ public class OverlayController {
         if (tvPanelStatus != null) tvPanelStatus.setText(text);
         if (tvIslandDot != null) {
             tvIslandDot.setText("X");
-            boolean dark = roomy && CouiThemeEngine.isDark(svc);
-            tvIslandDot.setTextColor(roomy ? CouiThemeEngine.errText(dark) : 0xFFEF4444);
+            tvIslandDot.setTextColor(0xFFEF4444);
         }
         if (islandSpin != null) islandSpin.setVisibility(View.GONE);
         stopDotPulse();
@@ -658,19 +629,8 @@ public class OverlayController {
         if (panel != null) { removeView(panel); panel = null; return; }
         LinearLayout box = new LinearLayout(svc);
         box.setOrientation(LinearLayout.VERTICAL);
-        boolean dark = roomy && CouiThemeEngine.isDark(svc);
-        CouiSpecs.PaletteSpec pal = CouiThemeEngine.palette(svc);
-        if (roomy) {
-            CouiSquircleDrawable bg = CouiSquircleDrawable.dialog(dp(36))
-                    .fill(CouiThemeEngine.panelBg(dark));
-            if (dark) bg.stroke(CouiSpecs.DARK_RIM_BORDER, dp(1));
-            box.setBackground(bg);
-            CouiSquircleDrawable.applyOutline(box, dp(36), CouiSpecs.DIALOG_SQUIRCLE_WEIGHT, false, true);
-            box.setPadding(dp(20), dp(18), dp(20), dp(18));
-        } else {
-            box.setBackgroundResource(R.drawable.panel_bg);
-            box.setPadding(dp(16), dp(14), dp(16), dp(14));
-        }
+        box.setBackgroundResource(R.drawable.panel_bg);
+        box.setPadding(dp(16), dp(14), dp(16), dp(14));
 
         // 顶栏：标题 + 收起按钮
         LinearLayout header = new LinearLayout(svc);
@@ -678,23 +638,16 @@ public class OverlayController {
         header.setGravity(Gravity.CENTER_VERTICAL);
         TextView tvHead = new TextView(svc);
         tvHead.setText("Agent · 实时控制面板");
-        tvHead.setTextColor(roomy ? CouiThemeEngine.textPrimary(dark) : 0xFFFFFFFF);
+        tvHead.setTextColor(0xFFFFFFFF);
         tvHead.setTextSize(ts(14));
         tvHead.setTypeface(null, android.graphics.Typeface.BOLD);
         header.addView(tvHead, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
 
         Button btnClose = new Button(svc);
         btnClose.setText("X");
-        btnClose.setTextColor(roomy ? CouiThemeEngine.textSecondary(dark) : 0xFF94A3B8);
+        btnClose.setTextColor(0xFF94A3B8);
         btnClose.setTextSize(ts(14));
-        if (roomy) {
-            btnClose.setAllCaps(false);
-            btnClose.setBackground(CouiSquircleDrawable.capsule()
-                    .fill(CouiThemeEngine.innerBg(dark)));
-            CouiPressFeedback.attach(btnClose);
-        } else {
-            btnClose.setBackground(null);
-        }
+        btnClose.setBackground(null);
         btnClose.setOnClickListener(v -> togglePanel());
         header.addView(btnClose, new LinearLayout.LayoutParams(th(36), th(36)));
         box.addView(header);
@@ -703,16 +656,10 @@ public class OverlayController {
         if (currentTask != null && !currentTask.isEmpty()) {
             TextView tvTarget = new TextView(svc);
             tvTarget.setText("任务：" + currentTask);
-            tvTarget.setTextColor(roomy ? CouiThemeEngine.textSecondary(dark) : 0xFF94A3B8);
+            tvTarget.setTextColor(0xFF94A3B8);
             tvTarget.setTextSize(ts(12));
-            if (roomy) {
-                tvTarget.setPadding(dp(12), dp(8), dp(12), dp(8));
-                tvTarget.setBackground(CouiSquircleDrawable.tile(dp(12))
-                        .fill(CouiThemeEngine.innerBg(dark)));
-            } else {
-                tvTarget.setPadding(dp(10), dp(6), dp(10), dp(6));
-                tvTarget.setBackgroundResource(R.drawable.bg_card);
-            }
+            tvTarget.setPadding(dp(10), dp(6), dp(10), dp(6));
+            tvTarget.setBackgroundResource(R.drawable.bg_card);
             LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
             tlp.topMargin = dp(8);
@@ -721,7 +668,7 @@ public class OverlayController {
 
         // 当前实时动作展示
         tvPanelStatus = new TextView(svc);
-        tvPanelStatus.setTextColor(roomy ? CouiThemeEngine.textPrimary(dark) : 0xFFF1F5F9);
+        tvPanelStatus.setTextColor(0xFFF1F5F9);
         tvPanelStatus.setTextSize(ts(13));
         tvPanelStatus.setTypeface(null, android.graphics.Typeface.BOLD);
         tvPanelStatus.setText(tvCapsule == null ? "AI 正在执行…" : tvCapsule.getText());
@@ -736,29 +683,19 @@ public class OverlayController {
         suppRow.setGravity(Gravity.CENTER_VERTICAL);
         etSupp = new EditText(svc);
         etSupp.setHint("补充指令，例如：只要上午的车次");
+        etSupp.setTextColor(0xFFF1F5F9);
+        etSupp.setHintTextColor(0xFF64748B);
         etSupp.setTextSize(ts(13));
         etSupp.setSingleLine(true);
-        if (roomy) {
-            CouiThemeEngine.styleInput(etSupp, svc, dark, pal);
-        } else {
-            etSupp.setTextColor(0xFFF1F5F9);
-            etSupp.setHintTextColor(0xFF64748B);
-            etSupp.setBackgroundResource(R.drawable.bg_input);
-            etSupp.setPadding(dp(12), 0, dp(12), 0);
-        }
+        etSupp.setBackgroundResource(R.drawable.bg_input);
+        etSupp.setPadding(dp(12), 0, dp(12), 0);
         suppRow.addView(etSupp, new LinearLayout.LayoutParams(0, th(42), 1));
 
         Button send = new Button(svc);
         send.setText("发送");
         send.setTextSize(ts(13));
-        send.setAllCaps(false);
-        send.setStateListAnimator(null);
-        if (roomy) {
-            CouiThemeEngine.stylePrimaryButton(send, svc, dark, pal);
-        } else {
-            send.setTextColor(0xFFFFFFFF);
-            send.setBackgroundResource(R.drawable.btn_primary);
-        }
+        send.setTextColor(0xFFFFFFFF);
+        send.setBackgroundResource(R.drawable.btn_primary);
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, th(42));
         blp.leftMargin = dp(8);
@@ -781,14 +718,8 @@ public class OverlayController {
         btnTakeover = new Button(svc);
         btnTakeover.setText(paused ? "交还 AI" : "暂停接管");
         btnTakeover.setTextSize(ts(12));
-        btnTakeover.setAllCaps(false);
-        btnTakeover.setStateListAnimator(null);
-        if (roomy) {
-            CouiThemeEngine.stylePrimaryButton(btnTakeover, svc, dark, pal);
-        } else {
-            btnTakeover.setTextColor(0xFFFFFFFF);
-            btnTakeover.setBackgroundResource(R.drawable.btn_chip);
-        }
+        btnTakeover.setTextColor(0xFFFFFFFF);
+        btnTakeover.setBackgroundResource(R.drawable.btn_chip);
         btnTakeover.setOnClickListener(v -> {
             if (paused) AgentEngine.get(svc).requestResume();
             else AgentEngine.get(svc).requestTakeover();
@@ -798,14 +729,8 @@ public class OverlayController {
         Button stop = new Button(svc);
         stop.setText("停止任务");
         stop.setTextSize(ts(12));
-        stop.setAllCaps(false);
-        stop.setStateListAnimator(null);
-        if (roomy) {
-            CouiThemeEngine.styleDangerButton(stop, svc, dark);
-        } else {
-            stop.setTextColor(0xFFF87171);
-            stop.setBackgroundResource(R.drawable.btn_ghost);
-        }
+        stop.setTextColor(0xFFF87171);
+        stop.setBackgroundResource(R.drawable.btn_ghost);
         LinearLayout.LayoutParams slp2 = new LinearLayout.LayoutParams(0, th(40), 1);
         slp2.leftMargin = dp(8);
         ctl.addView(stop, slp2);
@@ -814,14 +739,8 @@ public class OverlayController {
         Button collapse = new Button(svc);
         collapse.setText("收起");
         collapse.setTextSize(ts(12));
-        collapse.setAllCaps(false);
-        collapse.setStateListAnimator(null);
-        if (roomy) {
-            CouiThemeEngine.styleSecondaryButton(collapse, svc, dark, pal);
-        } else {
-            collapse.setTextColor(0xFF94A3B8);
-            collapse.setBackgroundResource(R.drawable.btn_ghost);
-        }
+        collapse.setTextColor(0xFF94A3B8);
+        collapse.setBackgroundResource(R.drawable.btn_ghost);
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
                 dp(roomy ? 84 : 68), th(40));
         clp.leftMargin = dp(8);
@@ -942,9 +861,7 @@ public class OverlayController {
 
         TextView icon = new TextView(svc);
         icon.setText(glyph);
-        // 手机形态的语义圆标用 COUI 校准色：亮底配深色字、深底配白字；手表保持原白字。
-        icon.setTextColor(roomy && CouiSpecs.contrastRatio(0xFFFFFFFF, color) < 4.5
-                ? 0xFF191919 : 0xFFFFFFFF);
+        icon.setTextColor(0xFFFFFFFF);
         icon.setTextSize(ts(14));
         icon.setTypeface(null, android.graphics.Typeface.BOLD);
         icon.setGravity(Gravity.CENTER);
@@ -953,7 +870,7 @@ public class OverlayController {
         circle.setShape(android.graphics.drawable.GradientDrawable.OVAL);
         circle.setColor(color);
         icon.setBackground(circle);
-        row.addView(icon, new LinearLayout.LayoutParams(dp(roomy ? 44 : 34), dp(roomy ? 44 : 34)));
+        row.addView(icon, new LinearLayout.LayoutParams(dp(34), dp(34)));
 
         TextView tv = new TextView(svc);
         tv.setText(title);
@@ -984,9 +901,9 @@ public class OverlayController {
     private Button monetButton(String text, View.OnClickListener l) {
         Button b = new Button(svc);
         b.setText(text);
+        b.setAllCaps(false);
         b.setTextSize(ts(15));
         b.setTypeface(null, android.graphics.Typeface.BOLD);
-        b.setAllCaps(false);
         b.setStateListAnimator(null);
         if (roomy) {
             boolean dark = CouiThemeEngine.isDark(svc);
@@ -1009,14 +926,14 @@ public class OverlayController {
 
     /** 底部常驻「补充 / 停止」双出口。 */
     private View bottomRow(boolean withSupplement) {
+        boolean dark = roomy && CouiThemeEngine.isDark(svc);
         LinearLayout row = new LinearLayout(svc);
         row.setOrientation(LinearLayout.HORIZONTAL);
         if (withSupplement) {
-            boolean dark = roomy && CouiThemeEngine.isDark(svc);
             Button supp = new Button(svc);
             supp.setText("补充");
-            supp.setTextSize(ts(15));
             supp.setAllCaps(false);
+            supp.setTextSize(ts(15));
             supp.setTextColor(roomy ? CouiThemeEngine.textSecondary(dark) : 0xFF3A3F4B);
             supp.setBackground(null);
             if (roomy) CouiPressFeedback.attach(supp);
@@ -1029,11 +946,10 @@ public class OverlayController {
         }
         Button stop = new Button(svc);
         stop.setText("停止");
+        stop.setAllCaps(false);
         stop.setTextSize(ts(15));
         stop.setTypeface(null, android.graphics.Typeface.BOLD);
         // 手机：使用 COUI 警示红（浅/深色自适应高对比）
-        boolean dark = roomy && CouiThemeEngine.isDark(svc);
-        stop.setAllCaps(false);
         stop.setTextColor(roomy ? CouiThemeEngine.dangerText(dark) : 0xFFF85149);
         stop.setBackground(null);
         if (roomy) CouiPressFeedback.attach(stop);

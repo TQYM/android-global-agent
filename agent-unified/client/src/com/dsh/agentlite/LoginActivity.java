@@ -2,7 +2,6 @@
 
 package com.dsh.agentlite;
 
-import android.app.Activity;
 import android.app.AlertDialog;
 import android.os.Build;
 import android.os.Bundle;
@@ -13,7 +12,12 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.activity.ComponentActivity;
+
 import com.dsh.agentlite.coui.CouiThemeEngine;
+import com.dsh.agentlite.ui.AgentCouiHost;
+import com.dsh.agentlite.ui.AgentLoginCallbacks;
+import com.dsh.agentlite.ui.AgentLoginUiState;
 
 /**
  * 账号登录 / 注册页。
@@ -26,9 +30,10 @@ import com.dsh.agentlite.coui.CouiThemeEngine;
  *  - 失败提示全部是可读中文（409 → 账号名已被占用，401 → 账号名或账号密钥错误）；
  *  - 「稍后再说」允许跳过登录直接使用本机功能，主页只保留引导，不强制登录。
  */
-public class LoginActivity extends Activity {
+public class LoginActivity extends ComponentActivity {
 
     private Prefs prefs;
+    private AgentLoginUiState couiLogin;
     private EditText etName, etKey;
     private Button btnLogin, btnRegister, btnSkip;
     private TextView tvMsg, tvCurrent;
@@ -43,8 +48,29 @@ public class LoginActivity extends Activity {
             getWindow().setDecorFitsSystemWindows(false);
         }
         ElderUi.applyTheme(this);
-        setContentView(watch ? R.layout.activity_login_watch : R.layout.activity_login);
         prefs = new Prefs(this);
+
+        if (!watch) {
+            couiLogin = new AgentLoginUiState();
+            couiLogin.setThemeMode(CouiThemeEngine.themeMode(this));
+            couiLogin.setPaletteId(prefs.couiPaletteId());
+            couiLogin.setName(prefs.accountName());
+            couiLogin.setNameRule(AccountClient.NAME_RULE);
+            couiLogin.setKeyRule(AccountClient.KEY_RULE);
+            String server = SyncClient.serverBase(this);
+            couiLogin.setSyncTarget("同步服务器：" + (server.isEmpty() ? "未配置（请在设置页填写）" : server));
+            AgentCouiHost.mountLogin(this, couiLogin, new AgentLoginCallbacks() {
+                @Override public void onBack() { finish(); }
+                @Override public void onLogin() { doLogin(); }
+                @Override public void onRegisterConfirmed() { doRegister(); }
+                @Override public void onSkipOrLogout() { finish(); }
+                @Override public void onLogoutConfirmed() { performLogout(); }
+            });
+            refreshCurrent();
+            return;
+        }
+
+        setContentView(watch ? R.layout.activity_login_watch : R.layout.activity_login);
 
         // 圆形表盘：内容收进内接方形（手机保持 16dp 边距并适配状态栏/键盘 insets）
         if (UiForm.isWatch(this)) {
@@ -117,12 +143,28 @@ public class LoginActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (couiLogin != null) {
+            couiLogin.setThemeMode(CouiThemeEngine.themeMode(this));
+            couiLogin.setPaletteId(prefs.couiPaletteId());
+        }
         refreshCurrent();
     }
 
     // ---------- 状态展示 ----------
 
     private void refreshCurrent() {
+        if (couiLogin != null) {
+            couiLogin.setLoggedIn(prefs.loggedIn());
+            if (prefs.loggedIn()) {
+                couiLogin.setCurrentText("已登录：" + prefs.accountName() + "（" + prefs.accountId() + "）\n"
+                        + "剩余额度 " + prefs.accountQuota() + " · 已用 " + prefs.accountQuotaUsed()
+                        + (prefs.syncDeviceId().isEmpty() ? " · 本机尚未绑定" : " · 本机已绑定"));
+            } else {
+                String why = prefs.accountInvalid() ? "上次登录已失效，请重新登录" : "当前未登录";
+                couiLogin.setCurrentText(why + "\n未登录时任务历史与记忆只保存在本机，不会同步到账号。");
+            }
+            return;
+        }
         if (prefs.loggedIn()) {
             tvCurrent.setText("已登录：" + prefs.accountName() + "（" + prefs.accountId() + "）\n"
                     + "剩余额度 " + prefs.accountQuota() + " · 已用 " + prefs.accountQuotaUsed()
@@ -137,6 +179,11 @@ public class LoginActivity extends Activity {
 
     /** 消息区：error=true 用警示色（COUI 浅/深色自适应语义底块）。 */
     private void msg(String text, boolean error) {
+        if (couiLogin != null) {
+            couiLogin.setMessage(text);
+            couiLogin.setMessageError(error);
+            return;
+        }
         tvMsg.setVisibility(View.VISIBLE);
         tvMsg.setText(text);
         if (ElderUi.enabled(this)) {
@@ -144,6 +191,8 @@ public class LoginActivity extends Activity {
             tvMsg.setTextColor(error ? CouiThemeEngine.errText(dark) : CouiThemeEngine.okText(dark));
             CouiThemeEngine.styleStatusPill(tvMsg, this, dark,
                     error ? CouiThemeEngine.errBg(dark) : CouiThemeEngine.okBg(dark), 0, 0f);
+            int pad = getResources().getDimensionPixelSize(R.dimen.elder_gap_s);
+            tvMsg.setPadding(pad, pad, pad, pad);
         } else {
             tvMsg.setTextColor(error ? 0xFFF87171 : 0xFF34D399);
         }
@@ -151,6 +200,10 @@ public class LoginActivity extends Activity {
 
     private void setBusy(boolean v) {
         busy = v;
+        if (couiLogin != null) {
+            couiLogin.setBusy(v);
+            return;
+        }
         btnLogin.setEnabled(!v);
         btnRegister.setEnabled(!v);
         btnSkip.setEnabled(!v);
@@ -162,8 +215,9 @@ public class LoginActivity extends Activity {
 
     private void doLogin() {
         if (busy) return;
-        String name = AccountClient.normalizeName(etName.getText().toString());
-        String key = etKey.getText().toString();
+        String rawName = couiLogin != null ? couiLogin.getName() : etName.getText().toString();
+        String key = couiLogin != null ? couiLogin.getKey() : etKey.getText().toString();
+        String name = AccountClient.normalizeName(rawName);
         String err = AccountClient.nameError(name);
         if (err == null) err = AccountClient.keyError(key);
         if (err != null) {
@@ -202,8 +256,9 @@ public class LoginActivity extends Activity {
     }
 
     private void doRegister() {
-        String name = AccountClient.normalizeName(etName.getText().toString());
-        String key = etKey.getText().toString();
+        String rawName = couiLogin != null ? couiLogin.getName() : etName.getText().toString();
+        String key = couiLogin != null ? couiLogin.getKey() : etKey.getText().toString();
+        String name = AccountClient.normalizeName(rawName);
         String err = AccountClient.nameError(name);
         if (err == null) err = AccountClient.keyError(key);
         if (err != null) {
@@ -287,14 +342,17 @@ public class LoginActivity extends Activity {
                 .setMessage("将清除本机保存的账号令牌与设备绑定。\n"
                         + "任务历史与记忆仍保留在本机；下次登录会重新绑定本机设备。")
                 .setNegativeButton("取消", null)
-                .setPositiveButton("退出", (d, w) -> {
-                    LanSync.stop();          // 关掉局域网监听，避免残留已失效账号的密钥继续在网内服务
-                    prefs.clearAccount();    // 同时清除派生出的局域网密钥
-                    etKey.setText("");
-                    msg("已退出登录", false);
-                    refreshCurrent();
-                    toast("已退出登录");
-                }));
+                .setPositiveButton("退出", (d, w) -> performLogout()));
+    }
+
+    private void performLogout() {
+        LanSync.stop();          // 关掉局域网监听，避免残留已失效账号的密钥继续在网内服务
+        prefs.clearAccount();    // 同时清除派生出的局域网密钥
+        if (couiLogin != null) couiLogin.setKey("");
+        else if (etKey != null) etKey.setText("");
+        msg("已退出登录", false);
+        refreshCurrent();
+        toast("已退出登录");
     }
 
     private void toast(String s) {

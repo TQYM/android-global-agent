@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!--
-  系统召唤的语音助手抽屉（AssistActivity · ColorOS 17 BottomSheet × 适老化版）
-  顶部 42dp G2 超椭圆圆角 + 36×4dp COUI 顶部拖把条 + COUI 底部滑入曲线动画 + 全宽胶囊操作按钮。
+  系统召唤的语音助手抽屉（AssistActivity · ColorOS 17 BottomSheet 标准正常比例版）
+  顶部 45dp G2 超椭圆圆角 + 36×4dp COUI 顶部拖把条 + 44dp 并排胶囊操作按钮。
   全部 8 个原 id 保持不变。
 -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
@@ -20,10 +20,10 @@
         android:layout_height="wrap_content"
         android:layout_gravity="bottom"
         android:background="@drawable/bg_elder_card"
-        android:paddingLeft="24dp"
-        android:paddingRight="24dp"
-        android:paddingTop="12dp"
-        android:paddingBottom="28dp">
+        android:paddingLeft="20dp"
+        android:paddingRight="20dp"
+        android:paddingTop="10dp"
+        android:paddingBottom="24dp">
 
         <!-- ColorOS 17 BottomSheet 顶部拖把条（36×4dp） -->
         <View
@@ -31,7 +31,7 @@
             android:layout_width="36dp"
             android:layout_height="4dp"
             android:layout_gravity="center_horizontal"
-            android:layout_marginBottom="14dp"
+            android:layout_marginBottom="12dp"
             android:background="@color/elder_divider"/>
 
         <LinearLayout
@@ -41,8 +41,8 @@
             android:gravity="center_vertical">
             <TextView
                 android:id="@+id/tvAssistTitle"
-                style="@style/Elder.Text.Section"
-                android:text="语音小帮手"
+                style="@style/Elder.Text.TopBar"
+                android:text="语音助手"
                 android:layout_width="0dp"
                 android:layout_weight="1"
                 android:layout_height="wrap_content"/>
@@ -51,6 +51,9 @@
                 style="@style/Elder.Button.Secondary"
                 android:tag="coui_btn_secondary"
                 android:layout_marginTop="0dp"
+                android:textSize="@dimen/coui_text_seg"
+                android:paddingLeft="14dp"
+                android:paddingRight="14dp"
                 android:text="关闭"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"/>
@@ -58,42 +61,49 @@
 
         <TextView
             android:id="@+id/tvAssistHint"
-            style="@style/Elder.Text"
+            style="@style/Elder.Text.Note"
             android:tag="coui_text_secondary"
-            android:text="请说您要我做什么…"
-            android:layout_marginTop="@dimen/elder_gap"
+            android:text="请说出或输入要执行的任务…"
+            android:layout_marginTop="8dp"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:accessibilityLiveRegion="polite"/>
 
-        <Button
-            android:id="@+id/btnAssistMic"
-            style="@style/Elder.Button.Primary"
-            android:tag="coui_btn_primary"
-            android:text="我要说话"
-            android:drawableStart="@drawable/ic_elder_mic"
-            android:minHeight="@dimen/elder_touch_run"
-            android:textSize="@dimen/elder_text_hero"
-            android:layout_marginTop="@dimen/elder_gap"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"/>
-
         <EditText
             android:id="@+id/etAssistInput"
             style="@style/Elder.Input"
-            android:hint="或者打字告诉我"
-            android:layout_marginTop="@dimen/elder_gap"
+            android:hint="输入指令内容"
+            android:layout_marginTop="12dp"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:maxLines="3"/>
 
-        <Button
-            android:id="@+id/btnAssistRun"
-            style="@style/Elder.Button.Secondary"
-            android:tag="coui_btn_secondary"
-            android:text="直接开始"
-            android:drawableStart="@drawable/ic_elder_play"
+        <LinearLayout
+            android:orientation="horizontal"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"/>
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp">
+            <Button
+                android:id="@+id/btnAssistMic"
+                style="@style/Elder.Button.Secondary"
+                android:tag="coui_btn_secondary"
+                android:text="语音输入"
+                android:drawableStart="@drawable/ic_elder_mic"
+                android:layout_marginTop="0dp"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:layout_height="wrap_content"/>
+            <Button
+                android:id="@+id/btnAssistRun"
+                style="@style/Elder.Button.Primary"
+                android:tag="coui_btn_primary"
+                android:text="开始执行"
+                android:drawableStart="@drawable/ic_elder_play"
+                android:layout_marginTop="0dp"
+                android:layout_marginLeft="10dp"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:layout_height="wrap_content"/>
+        </LinearLayout>
     </LinearLayout>
 </FrameLayout>

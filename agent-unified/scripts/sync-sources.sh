@@ -29,8 +29,9 @@ SERVER_SRC="$ROOT/agentlite-server"
 #                      .gitignore 排除、由 build-mac.sh 本机准备）。它不是源码，
 #                      两端都不入库，比较时一并跳过——否则干净检出后副本会
 #                      因「源没有、副本有」被判成改写。
-CLIENT_EXCLUDES=(--exclude 'build/' --exclude 'build-m3/' --exclude 'dev.local'
-                 --exclude 'assets/agentlite_sync_ca.pem' --exclude '.DS_Store'
+CLIENT_EXCLUDES=(--exclude 'build/' --exclude 'build-m3/' --exclude '.gradle/' --exclude '.kotlin/'
+                 --exclude 'app/build/' --exclude 'coui/build/' --exclude 'local.properties'
+                 --exclude 'dev.local' --exclude 'assets/agentlite_sync_ca.pem' --exclude '.DS_Store'
                  --exclude 'vendor/asr/lib/' --exclude 'debug.keystore')
 SERVER_EXCLUDES=(--exclude 'agentlite-server' --exclude '.DS_Store')
 

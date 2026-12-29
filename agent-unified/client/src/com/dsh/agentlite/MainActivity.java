@@ -3,7 +3,6 @@
 package com.dsh.agentlite;
 
 import android.Manifest;
-import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
@@ -11,8 +10,12 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.style.AbsoluteSizeSpan;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.StyleSpan;
 import android.view.View;
-import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
@@ -21,18 +24,26 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.activity.ComponentActivity;
+
+import com.dsh.agentlite.coui.CouiBottomDock;
 import com.dsh.agentlite.coui.CouiIndicatorDrawable;
 import com.dsh.agentlite.coui.CouiPressFeedback;
 import com.dsh.agentlite.coui.CouiSpecs;
+import com.dsh.agentlite.coui.CouiSquircleDrawable;
 import com.dsh.agentlite.coui.CouiThemeEngine;
+import com.dsh.agentlite.ui.AgentCouiHost;
+import com.dsh.agentlite.ui.AgentMainCallbacks;
+import com.dsh.agentlite.ui.AgentMainUiState;
 
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 
 /** 原生主界面：任务输入 / 语音 / 日志 / 屏幕回显 / 动作调试台。 */
-public class MainActivity extends Activity implements AgentEngine.Listener {
+public class MainActivity extends ComponentActivity implements AgentEngine.Listener {
     private static MainActivity sInstance;
     static android.app.Application appStatic() { return sInstance.getApplication(); }
 
@@ -40,7 +51,7 @@ public class MainActivity extends Activity implements AgentEngine.Listener {
     private Prefs prefs;
     private AgentEngine engine;
     private boolean watchUi;   // 手表形态（圆形表盘 / 方形小屏）→ activity_main_watch 布局
-    private String couiSig;    // 手机 COUI 外观签名：设置页改主题/配色后回前台自动重建
+    private String couiSig;    // 手机形态 COUI 外观签名（用于从设置页返回时检测深浅色/配色变更）
 
     /**
      * 手表形态判定（决定用哪套布局）：
@@ -73,13 +84,20 @@ public class MainActivity extends Activity implements AgentEngine.Listener {
     private EditText etTask;
     private Button btnRun, btnMic;
     private View vTap;
-    private TextView tvLastMsg;   // 手机适老化主页：最近一条提示（大字常驻，代替一闪而过的 Toast）
+    private View vStatusDot;      // ColorOS 17 状态卡片纯圆形状态点
+    private CouiBottomDock bottomDock;  // ColorOS 17 COUI-Demo 同款底部悬浮导航栏
+    private TextView tvLastMsg;   // 手机主页：最近一条提示
     private ImageView ivScreen;
     private ScrollView svLog;
     private FrameLayout flScreen;
+    /** 手机形态：直连 com.itos.coui 的 Jetpack Compose 宿主状态与共享设置控制器。 */
+    private AgentMainUiState couiMain;
+    private AgentSettingsController couiSettingsCtrl;
 
     /** 登录失效弹窗只提示一次（避免每次回前台都弹）。 */
     private boolean authPrompted;
+    /** 进程内未登录引导只弹出一次（避免切换深浅色 recreate() 时反复打断）。 */
+    private static boolean loginGuideShown;
 
     private final StringBuilder logBuf = new StringBuilder();
 
@@ -105,10 +123,12 @@ public class MainActivity extends Activity implements AgentEngine.Listener {
         }
 
         watchUi = isWatchUi();
-        // 手机形态：ColorOS 17 COUI × 适老化主题（大字、大按钮、深浅色与多配色）；手表保持原深色紧凑主题
+        // 手机形态：直连 com.itos.coui 的 ColorOS 17 Compose 界面；手表保持原深色紧凑 XML 布局
         if (!watchUi) ElderUi.applyTheme(this);
         if (!watchUi) couiSig = ElderUi.appearanceSignature(this);
-        setContentView(watchUi ? R.layout.activity_main_watch : R.layout.activity_main);
+        if (watchUi) {
+            setContentView(R.layout.activity_main_watch);
+        }
 
         // 启动即与同步服务对账一次：账号令牌鉴权（Bearer + X-Device-Id），增量上行 + 配置下发。
         // 未登录时直接跳过；内部走单线程 executor，不阻塞首帧；服务器不可达时静默失败、下次启动重试。
@@ -118,46 +138,21 @@ public class MainActivity extends Activity implements AgentEngine.Listener {
             refreshAccount();
             if (!authPrompted) promptRelogin();
         });
-        View root = find(R.id.rootLayout);
-        if (root != null) {
-            final boolean isWatch = watchUi;
-            root.setOnApplyWindowInsetsListener((v, insets) -> {
-                int top = insets.getSystemWindowInsetTop();
-                int systemBottom = insets.getSystemWindowInsetBottom();
-                int imeBottom = 0;
-                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
-                    imeBottom = insets.getInsets(android.view.WindowInsets.Type.ime()).bottom;
-                    systemBottom = Math.max(systemBottom,
-                            insets.getInsets(android.view.WindowInsets.Type.navigationBars()).bottom);
-                }
-                // adjustResize 只缩小视口；ScrollView 还需要 IME 底部 padding 才能把输入行
-                // 滚到键盘上方，否则底部按钮仍可能落在键盘覆盖区。
-                int bottom = Math.max(systemBottom, imeBottom);
-                if (isWatch) {
-                    // 手表：水平安全边距由布局（@dimen/watch_edge，圆形/方形分档）控制，
-                    // 此处只补系统栏，避免覆盖圆形屏的内接方形边距。
-                    // 手表布局没有 clipToPadding="false"，padding 区内不会画内容，故保持不变。
+        if (watchUi) {
+            View insetTarget = find(R.id.rootLayout);
+            if (insetTarget != null) {
+                insetTarget.setOnApplyWindowInsetsListener((v, insets) -> {
+                    int top = insets.getSystemWindowInsetTop();
+                    int bottom = insets.getSystemWindowInsetBottom();
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                        int imeBottom = insets.getInsets(android.view.WindowInsets.Type.ime()).bottom;
+                        int navBottom = insets.getInsets(android.view.WindowInsets.Type.navigationBars()).bottom;
+                        bottom = Math.max(bottom, Math.max(imeBottom, navBottom));
+                    }
                     v.setPadding(v.getPaddingLeft(), top, v.getPaddingRight(), bottom);
-                } else {
-                    // 上下系统栏由边距避让，键盘仅补超出导航栏的部分，避免重复留白。
-                    android.view.ViewGroup.LayoutParams lp = v.getLayoutParams();
-                    int wantTop = top + dp(4);
-                    if (lp instanceof android.view.ViewGroup.MarginLayoutParams) {
-                        android.view.ViewGroup.MarginLayoutParams margins = (android.view.ViewGroup.MarginLayoutParams) lp;
-                        if (margins.topMargin != wantTop || margins.bottomMargin != systemBottom) {
-                            margins.topMargin = wantTop;
-                            margins.bottomMargin = systemBottom;
-                            v.setLayoutParams(margins);
-                        }
-                    }
-                    int wantBottom = Math.max(0, imeBottom - systemBottom) + dp(8);
-                    if (v.getPaddingBottom() != wantBottom || v.getPaddingLeft() != 0
-                            || v.getPaddingTop() != 0 || v.getPaddingRight() != 0) {
-                        v.setPadding(0, 0, 0, wantBottom);
-                    }
-                }
-                return insets.consumeSystemWindowInsets();
-            });
+                    return insets.consumeSystemWindowInsets();
+                });
+            }
         }
 
         prefs = new Prefs(this);
@@ -165,11 +160,15 @@ public class MainActivity extends Activity implements AgentEngine.Listener {
         engine = AgentEngine.get(this);
         engine.setListener(this);
 
-        bind();
-        if (!watchUi) applyCouiTheme();
-        installImeScrollAssist();
-        loadCfg();
-        wire();
+        if (!watchUi) {
+            mountPhoneCoui();
+            bind();
+            loadCfg();
+        } else {
+            bind();
+            loadCfg();
+            wire();
+        }
         handleIntent(getIntent());
         KeepAliveService.start(this);
         // SPEC-UX-001 §5（权限渐进申请）：启动期**不**再一次性索要录音 + 通知权限。
@@ -179,31 +178,36 @@ public class MainActivity extends Activity implements AgentEngine.Listener {
         // 功能启用级弹窗（报告 §5.1.1：首次打开时告知操作与权限使用场景）
         if (!prefs.sp.getBoolean("intro_shown", false)) {
             prefs.sp.edit().putBoolean("intro_shown", true).apply();
-            ElderUi.show(new android.app.AlertDialog.Builder(this)
-                    .setTitle("Agent 操作手机说明")
-                    .setMessage("本助手通过无障碍服务读取屏幕并模拟点击来替你操作手机。开始前，先说清三件事：\n\n"
-                            + "【数据去哪】屏幕内容与截图会发送给你配置的模型服务（登录账号时走账号额度网关），"
-                            + "用于决定下一步点哪里；本机不额外上传其它数据。\n\n"
-                            + "【谁在控制】任务期间由助手操作手机；你随时可以夺回控制权——\n"
-                            + "· 屏幕边缘的粉色呼吸光晕 = 助手正在操作，光晕熄灭 = 已暂停\n"
-                            + "· 屏幕底部的小黑条只显示进度，点不动；需要动手时请回到这个页面\n\n"
-                            + "【怎么停】任务中这个页面的蓝色「开始」会变成红色「停止」，点它立即结束。\n"
-                            + "· 助手弹出卡片请你确认时，卡片下方就有「停止」和「补充」\n"
-                            + "· 点「补充」会打开控制面板，里面可以「暂停接管」；你操作完点「交还 AI」继续\n\n"
-                            + "支付、协议、验证码等敏感环节会强制暂停，由你手动完成；"
-                            + "任务结束后可在「做过的事 / 授权管理 / 记住的事」中回查与撤回。")
-                    .setPositiveButton("知道了", null));
+            if (couiMain != null) {
+                AgentCouiHost.showIntroDialog(couiMain);
+            } else {
+                ElderUi.show(new android.app.AlertDialog.Builder(this)
+                        .setTitle("Agent 操作手机说明")
+                        .setMessage("本助手通过无障碍服务读取屏幕并模拟点击来替你操作手机。开始前，先说清三件事：\n\n"
+                                + "【数据去哪】屏幕内容与截图会发送给你配置的模型服务（登录账号时走账号额度网关），"
+                                + "用于决定下一步点哪里；本机不额外上传其它数据。\n\n"
+                                + "【谁在控制】任务期间由助手操作手机；你随时可以夺回控制权——\n"
+                                + "· 屏幕边缘的粉色呼吸光晕 = 助手正在操作，光晕熄灭 = 已暂停\n"
+                                + "· 点顶部胶囊可接管、补充指令或停止\n\n"
+                                + "【怎么停】点胶囊里的「停止」立即结束；点「接管」则暂停等你操作，"
+                                + "处理完点「交还 AI」继续。\n\n"
+                                + "支付、协议、验证码等敏感环节会强制暂停，由你手动完成；"
+                                + "任务结束后可在「做过的事 / 授权管理 / 记住的事」中回查与撤回。")
+                        .setPositiveButton("知道了", null));
+            }
         }
 
-        // 未登录引导：启动后直接打开登录页（不强制——返回键可回到主页继续本机使用）。
-        // 手表形态同样只做引导，登录页自带圆形屏安全边距。
-        // 已登录：带着有效会话启动局域网直连服务（密钥在登录时已派生并落盘）。
+        // 未登录时手机端直接停留在主页（避免每次冷启动强行跳登录页打断长辈操作）；
+        // 发起任务无凭据时再通过 COUI 弹窗一步引导登录或选择通道。手表形态仍保留首次引导。
         if (!prefs.loggedIn()) {
-            ui.postDelayed(() -> {
-                if (!isFinishing() && !prefs.loggedIn()) {
-                    startActivity(new Intent(MainActivity.this, LoginActivity.class));
-                }
-            }, 400);
+            if (watchUi && b == null && !loginGuideShown) {
+                loginGuideShown = true;
+                ui.postDelayed(() -> {
+                    if (!isFinishing() && !prefs.loggedIn()) {
+                        startActivity(new Intent(MainActivity.this, LoginActivity.class));
+                    }
+                }, 400);
+            }
         } else {
             LanSync.start(this);   // 已运行 / 未派生密钥 / 局域网关闭时内部安全跳过，重复调用无副作用
             RemoteCommand.startPolling(this);   // 跨设备指令轮询（未登录时内部跳过，重复调用无副作用）
@@ -226,71 +230,118 @@ public class MainActivity extends Activity implements AgentEngine.Listener {
         // 仅手机布局存在的控件：直接 findViewById（手表极简主页无这些控件，保持 null 并由使用点判空）
         tvLog = findViewById(R.id.tvLog);
         vTap = findViewById(R.id.vTap);
+        vStatusDot = findViewById(R.id.vStatusDot);
         ivScreen = findViewById(R.id.ivScreen);
         svLog = findViewById(R.id.svLog);
         flScreen = findViewById(R.id.flScreen);
         tvLastMsg = findViewById(R.id.tvLastMsg);
     }
 
-    /** 套用 ColorOS 17 COUI 视觉层：24dp 无边框超椭圆卡片、双色矢量图标、16dp 软灰瓷砖与弹性按压。 */
+    /** 套用 ColorOS 17 COUI-Demo 视觉层：无框超椭圆卡片、双色指示图标、底部悬浮胶囊导航栏与顶栏渐隐。 */
     private void applyCouiTheme() {
         boolean dark = CouiThemeEngine.isDark(this);
         CouiSpecs.PaletteSpec palette = CouiThemeEngine.palette(this);
-        CouiThemeEngine.applyTree(findViewById(R.id.rootLayout), this, dark, palette);
+        View shell = findViewById(R.id.couiMainShell);
+        CouiThemeEngine.applyTree(shell != null ? shell : findViewById(R.id.rootLayout), this, dark, palette);
+        CouiThemeEngine.styleTopFade(findViewById(R.id.couiTopFade), dark);
 
         Button btnConfig = findViewById(R.id.btnConfig);
         CouiThemeEngine.styleTopBarPill(btnConfig, this, dark,
-                CouiIndicatorDrawable.icon(this, CouiIndicatorDrawable.Glyph.SETTINGS_GEAR, dark, 26),
+                CouiIndicatorDrawable.icon(this, CouiIndicatorDrawable.Glyph.SETTINGS_GEAR, dark, 22),
                 palette);
-        View brand = find(R.id.tvBrand);
-        if (brand instanceof TextView) ((TextView) brand).setCompoundDrawableTintList(
-                android.content.res.ColorStateList.valueOf(palette.accentText(dark)));
-        View statusLabel = find(R.id.tvStatusLabel);
-        if (statusLabel instanceof TextView) ((TextView) statusLabel).setTextColor(palette.accentText(dark));
 
-        // 2×2 COUI 17 快捷示例瓷砖（双色矢量图标 + 弹性按压）
+        FrameLayout dockWrap = findViewById(R.id.couiBottomDockContainer);
+        if (dockWrap != null) {
+            bottomDock = CouiBottomDock.attach(dockWrap, new CouiBottomDock.Callbacks() {
+                @Override
+                public void onToggleDark() {
+                    boolean nowDark = CouiThemeEngine.isDark(MainActivity.this);
+                    prefs.setCouiThemeMode(nowDark ? CouiSpecs.MODE_LIGHT : CouiSpecs.MODE_DARK);
+                    couiSig = ElderUi.appearanceSignature(MainActivity.this);
+                    recreate();
+                }
+
+                @Override
+                public void onTabSelected(int index) {
+                    ScrollView sv = findViewById(R.id.rootLayout);
+                    if (index == 0) {
+                        if (sv != null) sv.smoothScrollTo(0, 0);
+                    } else if (index == 1) {
+                        View sec = findViewById(R.id.tvSectionManage);
+                        if (sv != null && sec != null) {
+                            sv.smoothScrollTo(0, Math.max(0, sec.getTop() - dp(16)));
+                        }
+                    } else if (index == 2) {
+                        openSettings();
+                    }
+                }
+
+                @Override
+                public void onVoiceFab() {
+                    toggleMic();
+                }
+            });
+        }
+
+        // 2×2 ColorOS 17 软灰快捷示例瓷砖（配双色图标与按压弹簧）
         CouiThemeEngine.styleQuickTile(findViewById(R.id.btnEx1), this, dark, palette,
-                CouiIndicatorDrawable.icon(this, CouiIndicatorDrawable.Glyph.EX_VOLUME, dark, 24));
+                CouiIndicatorDrawable.icon(this, CouiIndicatorDrawable.Glyph.EX_VOLUME, dark, 18));
         CouiThemeEngine.styleQuickTile(findViewById(R.id.btnEx2), this, dark, palette,
-                CouiIndicatorDrawable.icon(this, CouiIndicatorDrawable.Glyph.EX_BRIGHTNESS, dark, 24));
+                CouiIndicatorDrawable.icon(this, CouiIndicatorDrawable.Glyph.EX_BRIGHTNESS, dark, 18));
         CouiThemeEngine.styleQuickTile(findViewById(R.id.btnEx3), this, dark, palette,
-                CouiIndicatorDrawable.icon(this, CouiIndicatorDrawable.Glyph.EX_WECHAT, dark, 24));
+                CouiIndicatorDrawable.icon(this, CouiIndicatorDrawable.Glyph.EX_WECHAT, dark, 18));
         CouiThemeEngine.styleQuickTile(findViewById(R.id.btnEx4), this, dark, palette,
-                CouiIndicatorDrawable.icon(this, CouiIndicatorDrawable.Glyph.EX_NOTE, dark, 24));
+                CouiIndicatorDrawable.icon(this, CouiIndicatorDrawable.Glyph.EX_NOTE, dark, 18));
 
-        // 分组卡片内的 16dp 软灰功能瓷砖（保留当前新版入口块结构：图标 + 标题 + 说明）
-        styleTaskTile(R.id.btnHistory, CouiIndicatorDrawable.Glyph.HISTORY_CLOCK, dark, palette);
-        styleTaskTile(R.id.btnAuth, CouiIndicatorDrawable.Glyph.AUTH_LOCK, dark, palette);
-        styleTaskTile(R.id.btnEco, CouiIndicatorDrawable.Glyph.ECO_SHIELD, dark, palette);
-        styleTaskTile(R.id.btnMemory, CouiIndicatorDrawable.Glyph.MEMORY_SPARK, dark, palette);
+        // COUI 17 分组列表行：24dp 双色无底框图标 + 16sp/13sp 两级字阶 + 右侧 > 指示
+        styleFeatureRow(findViewById(R.id.btnHistory), CouiIndicatorDrawable.Glyph.HISTORY_CLOCK,
+                "做过的事", "查看历史任务记录", dark);
+        styleFeatureRow(findViewById(R.id.btnAuth), CouiIndicatorDrawable.Glyph.AUTH_LOCK,
+                "授权管理", "查看或收回应用操作许可", dark);
+        styleFeatureRow(findViewById(R.id.btnEco), CouiIndicatorDrawable.Glyph.ECO_SHIELD,
+                "应用限制", "配置禁止自动操作的应用", dark);
+        styleFeatureRow(findViewById(R.id.btnMemory), CouiIndicatorDrawable.Glyph.MEMORY_SPARK,
+                "记住的事", "管理已保存的操作记忆", dark);
 
-        // 账号分组行（双色钱包矢量图标 + 右箭头 + 列表按压蒙层）
+        // 账号分组行（带 ColorOS 蓝钱包双色图标与右箭头）
         CouiThemeEngine.styleGroupRow(tvAccount, this, dark,
-                CouiIndicatorDrawable.icon(this, CouiIndicatorDrawable.Glyph.ACCOUNT_WALLET, dark, 30),
+                CouiIndicatorDrawable.icon(this, CouiIndicatorDrawable.Glyph.ACCOUNT_WALLET, dark, 24),
                 true);
 
         if (tvLastMsg != null) {
             CouiThemeEngine.styleStatusPill(tvLastMsg, this, dark, palette.primarySoft(dark), 0, 0f);
             tvLastMsg.setTextColor(CouiThemeEngine.textPrimary(dark));
         }
-        // 主题切换后重新落一次动态语义色（状态胶囊/运行按钮/账号三态）
-        refreshAccount();
-        refreshA11y();
+        updateStatusDot(dark, palette);
     }
 
-    private void styleTaskTile(int id, CouiIndicatorDrawable.Glyph glyph,
-            boolean dark, CouiSpecs.PaletteSpec palette) {
-        View tile = findViewById(id);
-        if (tile == null) return;
-        CouiThemeEngine.styleInnerTile(tile, this, dark);
-        CouiPressFeedback.attachListRow(tile);
-        if (tile instanceof ViewGroup && ((ViewGroup) tile).getChildCount() > 0) {
-            View first = ((ViewGroup) tile).getChildAt(0);
-            if (first instanceof ImageView) {
-                ((ImageView) first).setImageDrawable(
-                        CouiIndicatorDrawable.icon(this, glyph, dark, 32));
-            }
+    private void styleFeatureRow(Button btn, CouiIndicatorDrawable.Glyph glyph,
+            String title, String summary, boolean dark) {
+        if (btn == null) return;
+        CouiThemeEngine.styleGroupRow(btn, this, dark,
+                CouiIndicatorDrawable.icon(this, glyph, dark, 24), true);
+        SpannableString span = new SpannableString(title + "\n" + summary);
+        int split = title.length();
+        span.setSpan(new ForegroundColorSpan(CouiThemeEngine.textPrimary(dark)), 0, split,
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        span.setSpan(new AbsoluteSizeSpan(13, true), split + 1, span.length(),
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        span.setSpan(new ForegroundColorSpan(CouiThemeEngine.textSecondary(dark)), split + 1, span.length(),
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        btn.setText(span);
+    }
+
+    private void updateStatusDot(boolean dark, CouiSpecs.PaletteSpec palette) {
+        if (vStatusDot == null) return;
+        int col;
+        if (taskRunning) {
+            col = palette.primary(dark);
+        } else if (a11yReady) {
+            col = dark ? CouiSpecs.DARK_OK_DOT : CouiSpecs.LIGHT_OK_DOT;
+        } else {
+            col = dark ? CouiSpecs.DARK_WARN_DOT : CouiSpecs.LIGHT_WARN_DOT;
         }
+        vStatusDot.setBackground(CouiSquircleDrawable.capsule().fill(col));
     }
 
     /** 键盘出现时把任务输入行滚入可见区域，避免 ScrollView 的底部控件被 IME 覆盖。 */
@@ -298,17 +349,10 @@ public class MainActivity extends Activity implements AgentEngine.Listener {
         if (watchUi || etTask == null) return;
         final ScrollView root = findViewById(R.id.rootLayout);
         if (root == null) return;
-        // 在布局完成后按实际可见高度滚动。横屏或大字号放不下整组时优先保留输入框。
-        root.addOnLayoutChangeListener((v, l, t, r, b, oldL, oldT, oldR, oldB) -> {
-            if (!etTask.hasFocus()) return;
-            int[] pos = new int[2];
-            root.getLocationInWindow(pos);
-            int origin = pos[1];
-            etTask.getLocationInWindow(pos);
-            int top = pos[1] - origin - dp(8);
-            btnRun.getLocationInWindow(pos);
-            int overflow = pos[1] - origin + btnRun.getHeight() - root.getHeight() + root.getPaddingBottom();
-            if (top > 0 && overflow > 0) root.scrollBy(0, Math.min(top, overflow));
+        etTask.setOnFocusChangeListener((v, hasFocus) -> {
+            if (!hasFocus) return;
+            v.postDelayed(() -> root.requestChildRectangleOnScreen(v,
+                    new android.graphics.Rect(0, 0, v.getWidth(), v.getHeight()), true), 180);
         });
     }
 
@@ -364,32 +408,251 @@ public class MainActivity extends Activity implements AgentEngine.Listener {
         refreshAccount();
     }
 
+    /** 挂载直连 com.itos.coui 的手机 Compose 界面（大标题弧线折叠 + AGSL 渐进模糊 + 悬浮玻璃底栏）。 */
+    private void mountPhoneCoui() {
+        couiMain = new AgentMainUiState();
+        couiMain.setThemeMode(CouiThemeEngine.themeMode(this));
+        couiMain.setPaletteId(prefs.couiPaletteId());
+        couiSettingsCtrl = new AgentSettingsController(
+                this,
+                prefs,
+                couiMain.getSettings(),
+                () -> {
+                    couiMain.setThemeMode(CouiThemeEngine.themeMode(this));
+                    couiMain.setPaletteId(prefs.couiPaletteId());
+                    couiSig = ElderUi.appearanceSignature(this);
+                    return kotlin.Unit.INSTANCE;
+                },
+                () -> {
+                    refreshAccount();
+                    return kotlin.Unit.INSTANCE;
+                }
+        );
+        couiSettingsCtrl.loadInitial();
+        refreshManageCounts();
+
+        AgentMainCallbacks callbacks = new AgentMainCallbacks() {
+            @Override
+            public void onToggleDark() {
+                boolean nowDark = CouiThemeEngine.isDark(MainActivity.this);
+                String next = nowDark ? CouiSpecs.MODE_LIGHT : CouiSpecs.MODE_DARK;
+                prefs.setCouiThemeMode(next);
+                couiMain.setThemeMode(next);
+                couiMain.getSettings().setThemeMode(next);
+                couiSig = ElderUi.appearanceSignature(MainActivity.this);
+            }
+
+            @Override
+            public void onOpenStandaloneSettings() { openSettings(); }
+
+            @Override
+            public void onOpenA11y() { openA11ySettingsDirectly(); }
+
+            @Override
+            public void onRunOrStop() { onRunClicked(); }
+
+            @Override
+            public void onToggleMic() { toggleMic(); }
+
+            @Override
+            public void onExampleSelected(String text) {
+                couiMain.setTaskText(text);
+                if (text.endsWith("：")) {
+                    say("请在上方接着写要记住的事（例如：记一下：我家住3号楼），再点「开始帮忙」。");
+                } else {
+                    say("已填好「" + text + "」，点蓝色「开始帮忙」即可执行。");
+                }
+            }
+
+            @Override
+            public void onOpenAccount() {
+                if (!prefs.loggedIn() || prefs.accountInvalid()) {
+                    startActivity(new Intent(MainActivity.this, LoginActivity.class));
+                } else {
+                    couiMain.setSelectedTab(2);
+                    couiSettingsCtrl.refreshDynamic(true);
+                }
+            }
+
+            @Override
+            public void onOpenPurchase() {
+                startActivity(new Intent(MainActivity.this, PurchaseActivity.class));
+            }
+
+            @Override
+            public void onOpenHistory() { showHistory(); }
+
+            @Override
+            public void onOpenAuth() { showAuthMgr(); }
+
+            @Override
+            public void onOpenEco() { showEco(); }
+
+            @Override
+            public void onOpenMemory() { showMemory(); }
+
+            @Override
+            public void onClearHistoryConfirmed() {
+                TaskHistory.clear(MainActivity.this);
+                refreshManageCounts();
+                say("做过的事已全部清空");
+            }
+
+            @Override
+            public void onRevokeAuth(String scope) {
+                new AuthStore(MainActivity.this).revoke(scope);
+                refreshManageCounts();
+                say("已收回授权：" + scope.replace("app|", "") + "。下次操作它前会先问您");
+            }
+
+            @Override
+            public void onClearAuthConfirmed() {
+                new AuthStore(MainActivity.this).clearAll();
+                refreshManageCounts();
+                say("已收回全部授权");
+            }
+
+            @Override
+            public void onCycleEcoTier(int index) {
+                EcoPolicy eco = new EcoPolicy(MainActivity.this);
+                List<EcoPolicy.Entry> es = eco.entries();
+                if (index >= 0 && index < es.size()) {
+                    EcoPolicy.Entry e = es.get(index);
+                    e.tier = (e.tier + 1) % 3;
+                    eco.save(es);
+                    say("「" + e.name + "」已改为：" + EcoPolicy.tierLabel(e.tier));
+                    showEco();
+                }
+            }
+
+            @Override
+            public void onResetEcoConfirmed() {
+                new EcoPolicy(MainActivity.this).reset();
+                say("应用限制已恢复默认");
+            }
+
+            @Override
+            public void onToggleFlowMemory() {
+                boolean next = !prefs.flowMemory();
+                prefs.setFlowMemory(next);
+                say(next ? "已打开：做成功的事我会记住步骤，下次同样的事做得更快"
+                        : "已关闭：以前记住的还在，但不再自动记新的");
+                showMemory();
+            }
+
+            @Override
+            public void onDeleteFlowRecord(int index) {
+                List<FlowPlan.Record> flows = FlowMemory.list(MainActivity.this);
+                String name = (index >= 0 && index < flows.size()) ? shorten(flows.get(index).task, 20) : "";
+                FlowMemory.delete(MainActivity.this, index);
+                refreshManageCounts();
+                say("已删除：" + name);
+                showMemory();
+            }
+
+            @Override
+            public void onDeleteFactRecord(int index) {
+                List<MemoryStore.Item> facts = MemoryStore.list(MainActivity.this);
+                String name = (index >= 0 && index < facts.size()) ? shorten(facts.get(index).text, 20) : "";
+                MemoryStore.delete(MainActivity.this, index);
+                refreshManageCounts();
+                say("已删除：" + name);
+                showMemory();
+            }
+
+            @Override
+            public void onClearFlowMemoryConfirmed() {
+                int count = FlowMemory.list(MainActivity.this).size();
+                FlowMemory.clear(MainActivity.this);
+                refreshManageCounts();
+                say("操作记忆已清空（" + count + " 条）");
+            }
+
+            @Override
+            public void onOpenLogin() {
+                startActivity(new Intent(MainActivity.this, LoginActivity.class));
+            }
+
+            @Override
+            public void onOpenCredentialChooser() {
+                CredentialRoute current = prefs.credentialRoute(prefs.model());
+                String msg = "当前：" + current.payerLabel() + "\n" + current.userMessage()
+                        + "\n\n账号额度由应用账号扣减；自己的配置由对应服务账号计费。\n"
+                        + "选择对新任务生效；失败时不会自动换来源。";
+                AgentCouiHost.showCredentialChooserDialog(couiMain, msg);
+            }
+
+            @Override
+            public void onSelectCredentialChannel(boolean useOwnKey) {
+                prefs.selectCredentialChannel(useOwnKey);
+                refreshAccount();
+                if (!useOwnKey && !prefs.loggedIn()) {
+                    startActivity(new Intent(MainActivity.this, LoginActivity.class));
+                } else {
+                    say(prefs.credentialRoute(prefs.model()).userMessage());
+                }
+            }
+
+            @Override
+            public void onAnswerAsk(String answer) {
+                engine.answerAsk(answer);
+                pendingAsk = null;
+                askDialogShowing = false;
+                cancelAskNotification();
+            }
+
+            @Override
+            public void onTabChanged(int index) {
+                if (index == 1) refreshManageCounts();
+                if (index == 2 && couiSettingsCtrl != null) couiSettingsCtrl.refreshDynamic(true);
+            }
+        };
+        AgentCouiHost.mountMain(this, couiMain, callbacks, couiSettingsCtrl);
+    }
+
+    private void refreshManageCounts() {
+        if (couiMain == null) return;
+        couiMain.setHistoryCount(TaskHistory.list(this).size());
+        couiMain.setAuthCount(new AuthStore(this).list().size());
+        couiMain.setMemoryCount(FlowMemory.list(this).size() + MemoryStore.list(this).size());
+    }
+
     /** 账号状态行：未登录或令牌失效时点按进登录页；其余情况点按进设置页看额度。 */
     private void refreshAccount() {
+        if (couiMain != null) {
+            couiMain.setLoggedIn(prefs.loggedIn());
+            couiMain.setAccountInvalid(prefs.accountInvalid());
+            if (!prefs.loggedIn()) {
+                couiMain.setAccountTitle("账号：还没登录 · 点这里登录");
+                couiMain.setAccountSummary("不登录也能用，记录只存在这台手机上");
+            } else if (prefs.accountInvalid()) {
+                couiMain.setAccountTitle("账号：" + prefs.accountName() + "（已过期）");
+                couiMain.setAccountSummary("登录已过期，点这里重新登录");
+                authPrompted = false;
+            } else {
+                long left = Math.max(0, prefs.accountQuota());
+                couiMain.setAccountTitle("账号：" + prefs.accountName());
+                couiMain.setAccountSummary("剩余额度 " + left + " · 点这里查看额度与设备");
+            }
+            return;
+        }
         if (tvAccount == null) return;
         boolean dark = !watchUi && CouiThemeEngine.isDark(this);
-        // 语义色成对使用：警告字只落警告容器、异常字只落异常容器；正常态恢复白卡分组行。
         if (!prefs.loggedIn()) {
             tvAccount.setText("账号：还没登录 · 点这里登录\n（不登录也能用，记录只存在这台手机上）");
             tvAccount.setTextColor(CouiThemeEngine.warnText(dark));
-            CouiThemeEngine.styleStatusPill(tvAccount, this, dark,
-                    CouiThemeEngine.warnBg(dark), 0, 0f);
             return;
         }
         if (prefs.accountInvalid()) {
             tvAccount.setText("账号：" + prefs.accountName() + "\n登录已过期，点这里重新登录");
             tvAccount.setTextColor(CouiThemeEngine.errText(dark));
-            CouiThemeEngine.styleStatusPill(tvAccount, this, dark,
-                    CouiThemeEngine.errBg(dark), 0, 0f);
             authPrompted = false;   // 允许再次提示
             return;
         }
         // 服务端 quota 语义就是当前剩余量；quota_used 是累计用量，不能再次相减。
         long left = Math.max(0, prefs.accountQuota());
         tvAccount.setText("账号：" + prefs.accountName() + "\n剩余额度 " + left + " · 点这里查看额度与设备");
-        CouiThemeEngine.styleGroupRow(tvAccount, this, dark,
-                CouiIndicatorDrawable.icon(this, CouiIndicatorDrawable.Glyph.ACCOUNT_WALLET, dark, 30),
-                true);
+        tvAccount.setTextColor(CouiThemeEngine.textPrimary(dark));
     }
 
     private void wire() {
@@ -427,8 +690,6 @@ public class MainActivity extends Activity implements AgentEngine.Listener {
         });
 
         // 管理入口（豆包规格事后层：可回查、可撤回、可清除）
-        // 入口块是 LinearLayout 容器（见 Elder.Tile），不是 Button；find() 的泛型在这里只做
-        // 「拿到 View 挂监听」，容器类型不影响调用，绑定与改版前逐字一致。
         find(R.id.btnHistory).setOnClickListener(v -> showHistory());
         find(R.id.btnAuth).setOnClickListener(v -> showAuthMgr());
         find(R.id.btnEco).setOnClickListener(v -> showEco());
@@ -451,15 +712,14 @@ public class MainActivity extends Activity implements AgentEngine.Listener {
         find(id).setOnClickListener(v -> {
             etTask.setText(text);
             etTask.setSelection(text.length());
-            etTask.requestRectangleOnScreen(new android.graphics.Rect(0, 0, etTask.getWidth(), etTask.getHeight()), true);
             if (text.endsWith("：")) {
                 etTask.requestFocus();
                 android.view.inputmethod.InputMethodManager imm =
                         (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
                 if (imm != null) imm.showSoftInput(etTask, 0);
-                say("补充要记住的内容，然后点「开始」。");
+                say("请接着输入要我记住的事，例如：记一下：我住在3号楼2单元。然后点「开始」。");
             } else {
-                say("已填好：「" + text + "」。确认后点「开始」。");
+                say("已填好：「" + text + "」。确认没问题，就点下面的「开始」。");
             }
         });
     }
@@ -473,6 +733,10 @@ public class MainActivity extends Activity implements AgentEngine.Listener {
      */
     private void say(String line) {
         onLog(line);
+        if (couiMain != null) {
+            ui.post(() -> couiMain.setLastMsg(line));
+            return;
+        }
         if (watchUi || tvLastMsg == null) return;
         ui.post(() -> {
             tvLastMsg.setText(line);
@@ -495,16 +759,17 @@ public class MainActivity extends Activity implements AgentEngine.Listener {
             engine.stop();
             return;
         }
-        String task = etTask.getText().toString().trim();
-        if (task.isEmpty()) { toast(watchUi ? "请输入任务" : "请先点「语音」说一句，或者打字告诉我要做什么"); return; }
+        String task = (couiMain != null ? couiMain.getTaskText() : etTask.getText().toString()).trim();
+        if (task.isEmpty()) { toast(watchUi ? "请输入任务" : "请先点「语音输入」说一句，或者打字告诉我要做什么"); return; }
         // 记忆写入显式通道（报告 §7.1）：「记一下…」直接写入全局记忆，不进入执行循环
         if (task.startsWith("记一下")) {
             String mem = task.substring(3).trim();
             if (mem.startsWith("：") || mem.startsWith(":")) mem = mem.substring(1).trim();
             if (mem.isEmpty()) { toast("「记一下」后面跟上要记住的内容"); return; }
             MemoryStore.add(this, mem);
+            refreshManageCounts();
             say("好的，我记住了：" + mem + "（以后做事时会用上）");
-            etTask.setText("");
+            if (couiMain != null) couiMain.setTaskText(""); else etTask.setText("");
             return;
         }
         if (!hasUsableCredential()) {
@@ -553,6 +818,10 @@ public class MainActivity extends Activity implements AgentEngine.Listener {
                 + "账号额度由应用账号扣减，自己的配置由对应服务账号计费。"
                 + "模型请求可能上传任务文字和截图，并非只在本机处理。"
                 + "切换方式需要你主动选择，失败时不会自动换来源。";
+        if (couiMain != null) {
+            AgentCouiHost.showCredentialDialog(couiMain, msg, needsLogin);
+            return;
+        }
         ElderUi.show(new android.app.AlertDialog.Builder(this)
                 .setTitle("还差一步就能开始")
                 .setMessage(msg)
@@ -672,20 +941,25 @@ public class MainActivity extends Activity implements AgentEngine.Listener {
                     say("我听到的是：「" + text + "」");
                     onLog("[语音输入] " + text);
                     ui.post(() -> {
-                        etTask.setText(text);
-                        btnRun.performClick();
+                        if (couiMain != null) {
+                            couiMain.setTaskText(text);
+                            onRunClicked();
+                        } else {
+                            etTask.setText(text);
+                            btnRun.performClick();
+                        }
                     });
                 } catch (Exception e) {
                     ui.post(() -> setMicLook(MIC_IDLE));
                     // 技术原因只进日志；用户看到的是能照着做的一句话
                     onLog("语音识别失败：" + e.getMessage() + asrHint(e));
-                    if (!watchUi) say("这次没听出来，请再点「语音」试一次，或者直接打字");
+                    if (!watchUi) say("这次没听出来，请再点「我要说话」试一次，或者直接打字");
                 }
             }, "asr").start();
             return;
         }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            if (!watchUi) say("第一次用语音，手机会问是否允许使用麦克风，请点「允许」，然后再点一次「语音」");
+            if (!watchUi) say("第一次用语音，手机会问是否允许使用麦克风，请点「允许」，然后再点一次「我要说话」");
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 2);
             return;
         }
@@ -703,7 +977,7 @@ public class MainActivity extends Activity implements AgentEngine.Listener {
             } else {
                 setMicLook(MIC_REC);
             }
-            say("正在录音，说完点「结束」");
+            say("我在听，请说…说完点「说完了」");
         } else {
             say("麦克风打不开，请检查是否允许了麦克风权限，也可以直接打字");
         }
@@ -711,8 +985,12 @@ public class MainActivity extends Activity implements AgentEngine.Listener {
 
     private static final int MIC_IDLE = 0, MIC_REC = 1, MIC_BUSY = 2;
 
-    /** 手机主页「语音」按钮的三种样子：待命（银）/ 正在听（红，点了就结束）/ 识别中（灰，不可点）。 */
+    /** 手机主页「语音输入」按钮的三种样子：待命 / 正在听 / 识别中。 */
     private void setMicLook(int state) {
+        if (couiMain != null) {
+            couiMain.setMicState(state);
+            return;
+        }
         if (watchUi || btnMic == null) return;
         boolean dark = CouiThemeEngine.isDark(this);
         CouiSpecs.PaletteSpec palette = CouiThemeEngine.palette(this);
@@ -720,24 +998,24 @@ public class MainActivity extends Activity implements AgentEngine.Listener {
         switch (state) {
             case MIC_REC:
                 btnMic.setEnabled(true);
-                btnMic.setText("结束");
+                btnMic.setText("停止录音");
                 CouiThemeEngine.styleDangerButton(btnMic, this, dark);
-                btnMic.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_elder_stop, 0, 0, 0);
-                if (hint != null) hint.setText("录音中 · 最长 30 秒，点结束后执行");
+                if (bottomDock != null) bottomDock.setVoiceRecording(true);
+                if (hint != null) hint.setText("正在录音…最多 30 秒，点击红色按钮结束");
                 break;
             case MIC_BUSY:
                 btnMic.setEnabled(false);
-                btnMic.setText("识别");
-                CouiThemeEngine.stylePrimaryButton(btnMic, this, dark, palette);
-                btnMic.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, 0, 0);
-                if (hint != null) hint.setText("正在识别语音…");
+                btnMic.setText("识别中…");
+                CouiThemeEngine.styleSecondaryButton(btnMic, this, dark, palette);
+                if (bottomDock != null) bottomDock.setVoiceRecording(false);
+                if (hint != null) hint.setText("正在转写语音，请稍候…");
                 break;
             default:
                 btnMic.setEnabled(true);
-                btnMic.setText("语音");
-                CouiThemeEngine.stylePrimaryButton(btnMic, this, dark, palette);
-                btnMic.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_elder_mic, 0, 0, 0);
-                if (hint != null) hint.setText("语音结束后自动执行");
+                btnMic.setText("语音输入");
+                CouiThemeEngine.styleSecondaryButton(btnMic, this, dark, palette);
+                if (bottomDock != null) bottomDock.setVoiceRecording(false);
+                if (hint != null) hint.setText("快捷指令");
         }
     }
 
@@ -778,8 +1056,8 @@ public class MainActivity extends Activity implements AgentEngine.Listener {
         ui.post(() -> {
             logBuf.append('[').append(ts).append("] ").append(line).append('\n');
             if (logBuf.length() > 12000) logBuf.delete(0, logBuf.length() - 9000);
-            tvLog.setText(logBuf);
-            svLog.post(() -> svLog.fullScroll(View.FOCUS_DOWN));
+            if (tvLog != null) tvLog.setText(logBuf);
+            if (svLog != null) svLog.post(() -> svLog.fullScroll(View.FOCUS_DOWN));
         });
     }
 
@@ -791,11 +1069,16 @@ public class MainActivity extends Activity implements AgentEngine.Listener {
                 tvStatus.setText(running ? "运行中 · 第 " + step + " 步" : "就绪");
                 return;
             }
+            taskRunning = running;
+            if (couiMain != null) {
+                couiMain.setTaskRunning(running);
+                couiMain.setTaskStep(step);
+                if (!running) refreshManageCounts();
+                return;
+            }
             boolean dark = CouiThemeEngine.isDark(this);
             CouiSpecs.PaletteSpec palette = CouiThemeEngine.palette(this);
-            taskRunning = running;
-            updateOrbit();
-            tvStatus.setText(running ? "第 " + step + " 步" : idleStatusText());
+            tvStatus.setText(running ? "正在帮您操作…（第 " + step + " 步）" : idleStatusText());
             tvStatus.setTextColor(running ? CouiThemeEngine.okText(dark) : CouiThemeEngine.textPrimary(dark));
             // 运行中：「开始」变成红色「停止」，同一个位置、同一个按钮，老人不用找
             btnRun.setText(running ? "停止" : "开始");
@@ -804,20 +1087,19 @@ public class MainActivity extends Activity implements AgentEngine.Listener {
             } else {
                 CouiThemeEngine.stylePrimaryButton(btnRun, this, dark, palette);
             }
-            btnRun.setCompoundDrawablesRelativeWithIntrinsicBounds(
-                    running ? R.drawable.ic_elder_stop : R.drawable.ic_elder_play, 0, 0, 0);
+            updateStatusDot(dark, palette);
         });
     }
 
     @Override
     public void onScreen(Bitmap bmp) {
-        if (watchUi) return;   // 手表端不显示屏幕预览（省内存/流量）
+        if (watchUi || ivScreen == null) return;   // 手表端或 Compose 手机端跳过旧预览 ImageView
         ui.post(() -> { lastBmp = bmp; ivScreen.setImageBitmap(bmp); });
     }
 
     @Override
     public void onTap(int x, int y) {
-        if (watchUi) return;   // 手表端无预览画布，跳过点击标记
+        if (watchUi || flScreen == null || vTap == null) return;
         ui.post(() -> {
             if (lastBmp == null) return;
             flScreen.post(() -> {
@@ -849,6 +1131,10 @@ public class MainActivity extends Activity implements AgentEngine.Listener {
     private void showAskDialogIfNeeded() {
         if (pendingAsk == null || askDialogShowing) return;
         askDialogShowing = true;
+        if (couiMain != null) {
+            AgentCouiHost.showAskDialog(couiMain, pendingAsk);
+            return;
+        }
         final android.widget.EditText input = new android.widget.EditText(this);
         input.setHint("输入回答…");
         ElderUi.show(new android.app.AlertDialog.Builder(this)
@@ -902,14 +1188,22 @@ public class MainActivity extends Activity implements AgentEngine.Listener {
     @Override
     protected void onResume() {
         super.onResume();
-        // 设置页切了浅色/深色或 8 色主题：回前台按新外观重建本页（组件层级与入口不变）。
-        if (!watchUi) {
+        if (!watchUi && couiMain != null) {
+            couiMain.setThemeMode(CouiThemeEngine.themeMode(this));
+            couiMain.setPaletteId(prefs.couiPaletteId());
+            couiSig = ElderUi.appearanceSignature(this);
+            if (couiSettingsCtrl != null) {
+                couiSettingsCtrl.refreshDynamic(couiMain.getSelectedTab() == 2);
+            }
+            refreshManageCounts();
+        } else if (!watchUi) {
             String sig = ElderUi.appearanceSignature(this);
             if (couiSig != null && !couiSig.equals(sig)) {
                 couiSig = sig;
                 recreate();
                 return;
             }
+            if (bottomDock != null) bottomDock.setActiveTab(0);
         }
         // 前台自检：回前台时纠正"设置里已开启但服务未连接"的静默掉线（李跳跳式保活的一环）
         A11yGuard.check(this, "前台自检");
@@ -950,6 +1244,10 @@ public class MainActivity extends Activity implements AgentEngine.Listener {
     private void promptRelogin() {
         if (isFinishing()) return;
         authPrompted = true;
+        if (couiMain != null) {
+            AgentCouiHost.showReloginDialog(couiMain);
+            return;
+        }
         ElderUi.show(new android.app.AlertDialog.Builder(this)
                 .setTitle("登录已失效")
                 .setMessage("登录状态已失效，需要重新登录一次。\n"
@@ -1003,10 +1301,17 @@ public class MainActivity extends Activity implements AgentEngine.Listener {
         String task = sPendingTask;
         sPendingTask = null;
         if (task != null && !task.trim().isEmpty()) {
-            etTask.setText(task.trim());
-            ui.postDelayed(() -> {
-                if (btnRun != null && !engine.isRunning()) btnRun.performClick();
-            }, 300);
+            if (couiMain != null) {
+                couiMain.setTaskText(task.trim());
+                ui.postDelayed(() -> {
+                    if (!engine.isRunning()) onRunClicked();
+                }, 300);
+            } else {
+                etTask.setText(task.trim());
+                ui.postDelayed(() -> {
+                    if (btnRun != null && !engine.isRunning()) btnRun.performClick();
+                }, 300);
+            }
         }
     }
 
@@ -1039,47 +1344,43 @@ public class MainActivity extends Activity implements AgentEngine.Listener {
             tvA11y.setVisibility(hint == null ? View.GONE : View.VISIBLE);
             return;
         }
-        boolean disconnected = !a11yOn && A11yLauncher.isEnabledInSettings(this);
         a11yReady = a11yOn;
-        updateOrbit();
-        tvA11y.setClickable(!a11yOn);
-        tvA11y.setContentDescription(a11yOn ? "无障碍服务已连接" : hint);
-        tvA11y.setText(a11yOn
-                ? (root ? "服务已加速" : "服务在线")
-                : (disconnected ? "服务断开" : "服务未开启"));
+        if (couiMain != null) {
+            couiMain.setA11yReady(a11yOn);
+            couiMain.setA11yRoot(root);
+            couiMain.setA11yHint(hint == null ? "" : hint);
+            return;
+        }
         boolean dark = CouiThemeEngine.isDark(this);
+        CouiSpecs.PaletteSpec palette = CouiThemeEngine.palette(this);
+        tvA11y.setText(a11yOn
+                ? (root ? "无障碍开关已打开（Root 加速可用），我可以帮您操作手机" : "无障碍开关已打开，我可以帮您操作手机")
+                : hint);
         tvA11y.setTextColor(a11yOn ? CouiThemeEngine.okText(dark) : CouiThemeEngine.errText(dark));
         CouiThemeEngine.styleStatusPill(tvA11y, this, dark,
                 a11yOn ? CouiThemeEngine.okBg(dark) : CouiThemeEngine.errBg(dark), 0, 0f);
-        tvA11y.setCompoundDrawablesRelativeWithIntrinsicBounds(
-                a11yOn ? CouiIndicatorDrawable.icon(this, CouiIndicatorDrawable.Glyph.CHEVRON_RIGHT, dark, 20) : null,
-                null, null, null);
+        tvA11y.setCompoundDrawableTintList(null);
+        tvA11y.setCompoundDrawablesRelative(null, null,
+                a11yOn ? null : CouiIndicatorDrawable.tinted(this,
+                        CouiIndicatorDrawable.Glyph.CHEVRON_RIGHT, dark, 20,
+                        CouiThemeEngine.errText(dark)),
+                null);
         if (!taskRunning) {
             tvStatus.setText(idleStatusText());
             tvStatus.setTextColor(CouiThemeEngine.textPrimary(dark));
         }
+        updateStatusDot(dark, palette);
         // 引导横幅：无障碍未开时置顶显示一键开启
         View banner = find(R.id.a11yBanner);
-        if (banner != null) {
-            banner.setVisibility(a11yOn ? View.GONE : View.VISIBLE);
-            if (!a11yOn) ((TextView) banner.findViewById(R.id.connectionHelp)).setText(
-                    disconnected
-                    ? "服务已启用但未连接。请在系统设置中关闭并重新开启「Agent Lite 无障碍服务」。"
-                    : getString(R.string.connect_help));
-        }
+        if (banner != null) banner.setVisibility(a11yOn ? View.GONE : View.VISIBLE);
     }
 
     /** 手机主页状态卡（不在运行时）：与无障碍状态一致，避免「准备好了」和「还差一步」同屏打架。 */
     private boolean a11yReady = true;
     private boolean taskRunning;
 
-    private void updateOrbit() {
-        OrbitView orbit = findViewById(R.id.orbit);
-        if (orbit != null) orbit.setState(a11yReady, taskRunning);
-    }
-
     private String idleStatusText() {
-        return a11yReady ? "就绪" : "未连接";
+        return a11yReady ? "准备好了，请告诉我要做什么" : "还差一步：请先打开无障碍开关";
     }
 
     // ---- 事后管理（报告 §5.1.3：可回查 / 可撤回 / 可清除） ----
@@ -1087,6 +1388,12 @@ public class MainActivity extends Activity implements AgentEngine.Listener {
     /** 任务记录归档：完成/失败/终止三类终态统一可回查。 */
     private void showHistory() {
         List<TaskHistory.Record> rs = TaskHistory.list(this);
+        if (couiMain != null) {
+            List<String> lines = new ArrayList<>();
+            for (TaskHistory.Record r : rs) lines.add(r.line());
+            AgentCouiHost.showHistoryDialog(couiMain, lines);
+            return;
+        }
         StringBuilder b = new StringBuilder();
         if (rs.isEmpty()) b.append("暂无任务记录");
         for (TaskHistory.Record r : rs) b.append(r.line()).append("\n\n");
@@ -1105,6 +1412,12 @@ public class MainActivity extends Activity implements AgentEngine.Listener {
     private void showAuthMgr() {
         AuthStore store = new AuthStore(this);
         List<String> scopes = store.list();
+        if (couiMain != null) {
+            List<String> labels = new ArrayList<>();
+            for (String sc : scopes) labels.add(sc.replace("app|", "操作应用：") + "  [始终允许]");
+            AgentCouiHost.showAuthDialog(couiMain, scopes, labels);
+            return;
+        }
         if (scopes.isEmpty()) {
             ElderUi.show(new android.app.AlertDialog.Builder(this)
                 .setTitle("授权管理")
@@ -1134,6 +1447,18 @@ public class MainActivity extends Activity implements AgentEngine.Listener {
     private void showEco() {
         EcoPolicy eco = new EcoPolicy(this);
         List<EcoPolicy.Entry> es = eco.entries();
+        if (couiMain != null) {
+            List<String> names = new ArrayList<>();
+            List<String> tiers = new ArrayList<>();
+            List<String> alts = new ArrayList<>();
+            for (EcoPolicy.Entry e : es) {
+                names.add(e.name);
+                tiers.add(EcoPolicy.tierLabel(e.tier));
+                alts.add(e.altName);
+            }
+            AgentCouiHost.showEcoDialog(couiMain, names, tiers, alts);
+            return;
+        }
         String[] items = new String[es.size()];
         for (int i = 0; i < es.size(); i++) {
             EcoPolicy.Entry e = es.get(i);
@@ -1168,6 +1493,14 @@ public class MainActivity extends Activity implements AgentEngine.Listener {
         final List<FlowPlan.Record> flows = FlowMemory.list(this);
         final List<MemoryStore.Item> facts = MemoryStore.list(this);
         final boolean on = new Prefs(this).flowMemory();
+        if (couiMain != null) {
+            List<String> flowLabels = new ArrayList<>();
+            for (FlowPlan.Record r : flows) flowLabels.add(shorten(r.task, 14) + " · " + FlowMemory.label(r));
+            List<String> factLabels = new ArrayList<>();
+            for (MemoryStore.Item it : facts) factLabels.add(shorten(it.text, 20));
+            AgentCouiHost.showMemoryDialog(couiMain, on, flowLabels, factLabels);
+            return;
+        }
 
         final List<String> items = new java.util.ArrayList<>();
         final List<Runnable> acts = new java.util.ArrayList<>();
@@ -1274,7 +1607,7 @@ public class MainActivity extends Activity implements AgentEngine.Listener {
 
     /** 手机主页：提示写进大字提示框（Toast 两秒就消失，老人来不及看）；手表仍用 Toast。 */
     private void toast(String s) {
-        if (!watchUi && tvLastMsg != null) {
+        if (!watchUi && (couiMain != null || tvLastMsg != null)) {
             say(s);
             return;
         }
