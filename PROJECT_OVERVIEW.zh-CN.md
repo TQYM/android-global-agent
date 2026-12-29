@@ -3134,3 +3134,7 @@ adb shell "rm /sdcard/Android/data/com.dsh.agentlite/files/project_progress.txt"
 - 20:11 补齐 17:10 与 19:27 两块的终态，给 4 条非枚举终态补 done，把 19:57 长块拆为 4 块使每段以 blocked 收尾（源:文件:PROJECT_OVERVIEW.zh-CN.md）
 - 20:11 将 12 处非法来源标签改为 命令、文件、web、用户请求 等白名单形式，复查块终态与 diff 空白（源:步骤1）
 - 20:11 终态: done（源:步骤2）
+
+### 2026-12-29 20:29 +08 · 项目:repo · 会话:0a18605f · 提交工作日志修复
+- 20:29 提交工作区全部日志改动：3301002「docs: 修复工作日志终态与来源标签」（源:命令:git commit）
+- 20:29 终态: done（源:步骤1）
